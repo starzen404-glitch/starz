@@ -1,0 +1,16 @@
+name: Runner check
+on:
+  push:
+    branches: ["**"]
+  workflow_dispatch:
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "Linux hosted runner OK"
+  macos:
+    runs-on: macos-14
+    timeout-minutes: 5
+    steps:
+      - run: sw_vers && xcodebuild -version
