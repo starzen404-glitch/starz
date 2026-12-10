@@ -2,15 +2,15 @@ name: Runner check
 on:
   push:
     branches: ["**"]
+    paths: [".github/workflows/runner-check.yml"]
   workflow_dispatch:
 jobs:
-  linux:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - run: echo "Linux hosted runner OK"
-  macos:
-    runs-on: macos-14
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel, macos-26, macos-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 5
     steps:
       - run: sw_vers && xcodebuild -version
