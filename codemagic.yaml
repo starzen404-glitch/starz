@@ -1,0 +1,62 @@
+workflows:
+  starz-unsigned-ipa:
+    name: STARZ unsigned IPA
+    instance_type: mac_mini_m2
+    max_build_duration: 45
+    environment:
+      xcode: latest
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: "*"
+          include: true
+      cancel_previous_builds: true
+    scripts:
+      - name: Show Xcode version
+        script: xcodebuild -version
+
+      - name: Install XcodeGen
+        script: brew install xcodegen
+
+      - name: Generate Xcode project
+        script: xcodegen generate
+
+      - name: Build app (unsigned)
+        script: |
+          status=0
+          xcodebuild \
+            -project STARZ.xcodeproj \
+            -scheme STARZ \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CURRENT_PROJECT_VERSION=${BUILD_NUMBER:-1} \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build > xcodebuild.log 2>&1 || status=$?
+
+          # List compiler errors first so they are easy to find in the build output.
+          echo "---- Compiler errors ----"
+          grep -E "^/.+:[0-9]+:[0-9]+: error: " xcodebuild.log | sort -u || echo "(none)"
+          echo "---- End of log ----"
+          tail -n 25 xcodebuild.log
+
+          if [ "$status" -ne 0 ] || [ ! -f build/Build/Products/Release-iphoneos/STARZ.app/STARZ ]; then
+            echo "xcodebuild failed (exit $status). See the xcodebuild.log artifact for details."
+            exit 1
+          fi
+
+      - name: Package IPA
+        script: |
+          rm -rf Payload STARZ.ipa
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/STARZ.app Payload/
+          zip -qry STARZ.ipa Payload
+          ls -lh STARZ.ipa
+
+    artifacts:
+      - STARZ.ipa
+      - xcodebuild.log
