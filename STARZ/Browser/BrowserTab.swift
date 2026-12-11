@@ -40,12 +40,20 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable {
     @Published var isDesktopMode: Bool
     @Published var snapshot: UIImage? = nil
     @Published var detectedMedia: [DetectedMedia] = []
+    /// Requests on the current page that STARZ's blockers stopped (see `ContentBlocker`).
+    @Published var blockedCount = 0
     /// A URL waiting to load until the tab is first shown (lazy "Open All" and restored tabs).
     @Published private(set) var pendingURL: URL? = nil
 
     var pendingTitle: String?
     var appliedBlockingSignature = ""
     private var suppressNextHistory = false
+    /// The user asked for the navigation in progress (typed, tapped a bookmark, reloaded…).
+    private var userNavigationPending = false
+    /// The current page finished loading, so later script navigations are redirects.
+    private var pageFinished = false
+    /// When this page last opened a pop-up; a redirect right after one is a "tab-under".
+    private var lastPopupAt: Date?
     private var cancellables = Set<AnyCancellable>()
 
     init(manager: TabManager, isPrivate: Bool, configuration: WKWebViewConfiguration?, desktopMode: Bool) {
@@ -144,6 +152,7 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable {
     func load(_ url: URL) {
         pendingURL = nil
         showingHome = false
+        userNavigationPending = true
         webView.load(URLRequest(url: url))
     }
 
@@ -226,6 +235,10 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable {
     // MARK: Media detection
 
     func handleScriptMessage(name: String, body: Any) {
+        if name == Scripts.statsHandlerName {
+            countBlocked(body as? [String] ?? [])
+            return
+        }
         guard name == Scripts.mediaHandlerName, let list = body as? [[String: Any]] else { return }
         var current = detectedMedia
         for entry in list {
@@ -238,6 +251,59 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable {
         if current.count != detectedMedia.count {
             detectedMedia = Array(current.prefix(80))
         }
+    }
+
+    // MARK: Blocking
+
+    private func countBlocked(_ requestHosts: [String]) {
+        guard let pageHost = url?.host, let manager, manager.isBlocking(host: pageHost) else { return }
+        let blocker = ContentBlocker.shared
+        for host in requestHosts {
+            if let category = blocker.category(ofRequestHost: host, pageHost: pageHost) {
+                blockedCount += 1
+                blocker.record(category)
+            }
+        }
+    }
+
+    /// Why a script-started navigation of this page should be stopped, if it should.
+    private func redirectBlockReason(_ action: WKNavigationAction, to target: URL) -> String? {
+        guard let manager, !userNavigationPending, action.navigationType == .other,
+              let current = webView.url?.host, let host = target.host,
+              !URLHelpers.isSameSite(current, host), manager.isBlocking(host: current) else { return nil }
+        if ContentBlocker.shared.isBlockedDestination(host) { return "Blocked redirect to \(URLHelpers.displayHost(host))" }
+        let level = manager.store.settings.blockingLevel
+        if level >= .high, pageFinished, let popup = lastPopupAt, Date().timeIntervalSince(popup) < 3 {
+            return "Blocked tab-under redirect to \(URLHelpers.displayHost(host))"
+        }
+        return nil
+    }
+
+    /// Hands a non-web link (youtube://, itms-apps://, tel:…) to iOS. With "Block App Redirects" on,
+    /// only a tap can do that, and the user confirms first (calls, mail and messages excepted).
+    private func openExternally(_ url: URL, _ action: WKNavigationAction) {
+        guard let manager else { return }
+        let tapped = action.navigationType == .linkActivated
+        guard manager.store.settings.blockAppRedirects else {
+            if tapped || action.targetFrame?.isMainFrame == true { UIApplication.shared.open(url) }
+            return
+        }
+        guard tapped else {
+            ContentBlocker.shared.recordAppLaunch()
+            manager.showToast("Blocked this page from opening an app", icon: "hand.raised")
+            return
+        }
+        let scheme = url.scheme?.lowercased() ?? ""
+        if ["tel", "mailto", "sms", "facetime", "facetime-audio"].contains(scheme) {
+            UIApplication.shared.open(url)
+            return
+        }
+        let alert = UIAlertController(title: "Open in another app?",
+                                      message: "This page wants to open “\(scheme)”.",
+                                      preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        alert.addAction(UIAlertAction(title: "Open", style: .default) { _ in UIApplication.shared.open(url) })
+        Presenter.present(alert)
     }
 
     // MARK: Teardown
@@ -267,9 +333,7 @@ extension BrowserTab: WKNavigationDelegate {
 
         // tel:, mailto:, maps:, app links … hand over to iOS.
         if !webSchemes.contains(scheme) {
-            if navigationAction.navigationType == .linkActivated || navigationAction.targetFrame?.isMainFrame == true {
-                UIApplication.shared.open(url)
-            }
+            openExternally(url, navigationAction)
             decisionHandler(.cancel, preferences)
             return
         }
@@ -282,19 +346,33 @@ extension BrowserTab: WKNavigationDelegate {
                scheme == "http" || scheme == "https",
                let cleaned = URLHelpers.strippingTracking(url) {
                 decisionHandler(.cancel, preferences)
+                userNavigationPending = userNavigationPending || navigationAction.navigationType != .other
                 webView.load(URLRequest(url: cleaned))
                 return
             }
 
+            if let reason = redirectBlockReason(navigationAction, to: url) {
+                ContentBlocker.shared.recordRedirect()
+                manager.showToast(reason, icon: "hand.raised")
+                decisionHandler(.cancel, preferences)
+                return
+            }
+
             let host = url.host ?? ""
-            let permission = host.isEmpty ? nil : manager.store.permission(for: host)
             preferences.preferredContentMode = isDesktopMode ? .desktop : .mobile
-            preferences.allowsContentJavaScript = settings.javaScriptEnabled && !(permission?.javaScriptBlocked ?? false)
+            preferences.allowsContentJavaScript = manager.isJavaScriptEnabled(host: host)
             manager.applyContentBlocking(to: self, host: host)
         }
 
         if navigationAction.shouldPerformDownload {
             decisionHandler(.download, preferences)
+            return
+        }
+        if isMainFrame, scheme == "http" || scheme == "https", manager?.store.settings.blockAppRedirects == true {
+            // Keep universal links (youtube.com, maps.google.com…) in STARZ instead of jumping to their apps.
+            // The value is WebKit's "allow without trying app link" policy, which has no public name.
+            decisionHandler(WKNavigationActionPolicy(rawValue: WKNavigationActionPolicy.allow.rawValue + 2) ?? .allow,
+                            preferences)
             return
         }
         decisionHandler(.allow, preferences)
@@ -319,7 +397,7 @@ extension BrowserTab: WKNavigationDelegate {
         // Download the file with STARZ's own download manager (supports pause / resume).
         if let url = response.url, ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
             decisionHandler(.cancel)
-            manager?.startDownload(url: url, suggestedFilename: response.suggestedFilename, from: self)
+            manager?.startDownload(url: url, suggestedFilename: response.suggestedFilename, from: self, response: response)
             if webView.backForwardList.currentItem == nil && !isLoading {
                 showingHome = true
             }
@@ -338,15 +416,20 @@ extension BrowserTab: WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
         showingHome = false
+        pageFinished = false
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         detectedMedia = []
+        blockedCount = 0
+        lastPopupAt = nil
         pendingURL = nil
+        userNavigationPending = false
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         webView.scrollView.refreshControl?.endRefreshing()
+        pageFinished = true
         defer { manager?.scheduleSessionSave() }
         if suppressNextHistory {
             suppressNextHistory = false
@@ -359,10 +442,13 @@ extension BrowserTab: WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
         webView.scrollView.refreshControl?.endRefreshing()
+        pageFinished = true
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
         webView.scrollView.refreshControl?.endRefreshing()
+        userNavigationPending = false
+        pageFinished = true
         let ns = error as NSError
         // Cancelled navigations and "frame load interrupted" (downloads) are not real errors.
         if ns.domain == NSURLErrorDomain && ns.code == NSURLErrorCancelled { return }
@@ -397,10 +483,29 @@ extension BrowserTab: WKUIDelegate {
                  createWebViewWith configuration: WKWebViewConfiguration,
                  for navigationAction: WKNavigationAction,
                  windowFeatures: WKWindowFeatures) -> WKWebView? {
-        // target="_blank" links and user-initiated window.open() open in a new tab.
-        // Script pop-ups without a tap are blocked by WebKit when pop-up blocking is on.
+        // target="_blank" links and window.open() after a tap open in a new tab. WebKit already stops
+        // pop-ups without a tap; the blocking level decides about the rest.
         guard let manager else { return nil }
+        if let reason = popupBlockReason(navigationAction) {
+            ContentBlocker.shared.recordPopup()
+            manager.showToast(reason, icon: "hand.raised")
+            return nil
+        }
+        lastPopupAt = Date()
         return manager.openPopupTab(configuration: configuration, from: self).webView
+    }
+
+    private func popupBlockReason(_ action: WKNavigationAction) -> String? {
+        guard let manager, let pageHost = url?.host, manager.isBlocking(host: pageHost) else { return nil }
+        let target = action.request.url?.host ?? ""
+        if ContentBlocker.shared.isBlockedDestination(target) { return "Blocked pop-up to \(URLHelpers.displayHost(target))" }
+        guard action.navigationType != .linkActivated else { return nil } // a real link with target="_blank"
+        switch manager.store.settings.blockingLevel {
+        case .extreme: return "Blocked a pop-up"
+        case .high where !target.isEmpty && !URLHelpers.isSameSite(target, pageHost):
+            return "Blocked pop-up to \(URLHelpers.displayHost(target))"
+        default: return nil
+        }
     }
 
     func webViewDidClose(_ webView: WKWebView) {

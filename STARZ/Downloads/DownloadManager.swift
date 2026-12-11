@@ -104,15 +104,20 @@ final class DownloadManager: NSObject, ObservableObject {
 
     // MARK: - Starting
 
-    func start(url: URL, suggestedFilename: String?, cookies: [HTTPCookie], referer: String?, userAgent: String?) {
+    /// A request that carries the page's cookies, referer and user agent, as many file hosts require.
+    static func request(url: URL, cookies: [HTTPCookie], referer: String?, userAgent: String?) -> URLRequest {
         var request = URLRequest(url: url)
-        let matching = cookies.filter { Self.cookie($0, matches: url) }
+        let matching = cookies.filter { cookie($0, matches: url) }
         for (field, value) in HTTPCookie.requestHeaderFields(with: matching) {
             request.setValue(value, forHTTPHeaderField: field)
         }
         if let referer { request.setValue(referer, forHTTPHeaderField: "Referer") }
         if let userAgent { request.setValue(userAgent, forHTTPHeaderField: "User-Agent") }
+        return request
+    }
 
+    func start(url: URL, suggestedFilename: String?, cookies: [HTTPCookie], referer: String?, userAgent: String?) {
+        let request = Self.request(url: url, cookies: cookies, referer: referer, userAgent: userAgent)
         let name = Self.sanitizedFilename(suggestedFilename ?? url.lastPathComponent, fallback: url)
         let item = DownloadItem(sourceURL: url, filename: name)
         items.insert(item, at: 0)

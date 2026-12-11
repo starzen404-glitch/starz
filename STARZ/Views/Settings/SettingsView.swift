@@ -56,7 +56,7 @@ struct SettingsView: View {
                     }
                     NavigationLink { ContentBlockingSettingsView() } label: {
                         SettingsRowLabel(icon: "shield.lefthalf.filled", title: "Ad & Tracker Blocker",
-                                         value: store.settings.adBlockingEnabled || store.settings.trackerBlockingEnabled ? "On" : "Off")
+                                         value: store.settings.blockingLevel.title)
                     }
                     NavigationLink { SitePermissionsView() } label: {
                         SettingsRowLabel(icon: "checkmark.shield", title: "Website Permissions")
@@ -184,14 +184,8 @@ struct PrivacySettingsView: View {
                 Toggle(isOn: $store.settings.stripTrackingParameters) {
                     SettingsRowLabel(icon: "link.badge.plus", title: "Remove Tracking from Links")
                 }
-                Toggle(isOn: $store.settings.popupBlockingEnabled) {
-                    SettingsRowLabel(icon: "rectangle.on.rectangle.slash", title: "Block Pop-ups")
-                }
-                Toggle(isOn: $store.settings.javaScriptEnabled) {
-                    SettingsRowLabel(icon: "curlybraces", title: "Allow JavaScript")
-                }
             } footer: {
-                Text("Remove Tracking strips identifiers such as utm_source, fbclid and gclid from addresses. Pop-up and autoplay changes apply to new tabs. Turning JavaScript off makes many sites stop working.")
+                Text("Remove Tracking strips identifiers such as utm_source, fbclid and gclid from addresses. Pop-ups, redirects and JavaScript are under Ad & Tracker Blocker.")
             }
             .listRowBackground(Theme.surface)
 
@@ -217,53 +211,225 @@ struct PrivacySettingsView: View {
 
 struct ContentBlockingSettingsView: View {
     @EnvironmentObject private var store: AppStore
-    @EnvironmentObject private var tabs: TabManager
+    @ObservedObject private var blocker = ContentBlocker.shared
+    @State private var showAddList = false
+    @State private var newListURL = ""
+    @State private var showAddSite = false
+    @State private var newSite = ""
 
-    private var exemptSites: [SitePermission] { store.sitePermissions.filter { $0.adBlockExempt } }
+    private var allowedSites: [SitePermission] { store.sitePermissions.filter { $0.adBlockExempt } }
+    private var level: BlockingLevel { store.settings.blockingLevel }
 
     var body: some View {
         List {
             Section {
-                Toggle(isOn: $store.settings.adBlockingEnabled) {
-                    SettingsRowLabel(icon: "rectangle.slash", title: "Block Ads")
+                VStack(alignment: .leading, spacing: 10) {
+                    Slider(value: Binding(
+                        get: { Double(level.rawValue) },
+                        set: { store.settings.blockingLevel = BlockingLevel(rawValue: Int($0.rounded())) ?? .balanced }),
+                           in: 0...4, step: 1)
+                    .tint(Theme.accent)
+                    HStack {
+                        ForEach(BlockingLevel.allCases) { item in
+                            Text(item.title.uppercased())
+                                .font(.starz(10, item == level ? .bold : .regular))
+                                .foregroundStyle(item == level ? Theme.accent : Theme.textTertiary)
+                                .frame(maxWidth: .infinity)
+                        }
+                    }
+                    Text(level.summary)
+                        .font(.starz(13, .regular))
+                        .foregroundStyle(level == .extreme ? Theme.danger : Theme.textSecondary)
+                    if blocker.isWorking {
+                        HStack(spacing: 8) {
+                            ProgressView().controlSize(.small)
+                            Text(blocker.status.isEmpty ? "Preparing filters…" : blocker.status)
+                                .font(.starz(12, .regular))
+                                .foregroundStyle(Theme.textTertiary)
+                        }
+                    }
                 }
-                Toggle(isOn: $store.settings.trackerBlockingEnabled) {
-                    SettingsRowLabel(icon: "eye.trianglebadge.exclamationmark", title: "Block Trackers")
-                }
-                Toggle(isOn: $store.settings.cosmeticFilteringEnabled) {
-                    SettingsRowLabel(icon: "wand.and.stars", title: "Hide Empty Ad Spaces")
-                }
-                .disabled(!store.settings.adBlockingEnabled)
+                .padding(.vertical, 6)
+            } header: {
+                Text("Blocking Strength")
             } footer: {
-                Text("Built-in lists block \(BlockLists.adDomains.count) ad networks and \(BlockLists.trackerDomains.count + BlockLists.trackerPatterns.count) trackers. Blocking happens inside WebKit on this device; no list is downloaded and nothing is reported. Changes apply to the next page you load.")
+                Text("Blocking happens inside WebKit on this device. Changes apply to the next page you load.")
             }
             .listRowBackground(Theme.surface)
 
             Section {
-                if exemptSites.isEmpty {
-                    Text("No exceptions. To allow ads on a site you want to support, open its menu and turn off Block Ads on This Site.")
-                        .font(.starz(13, .regular))
-                        .foregroundStyle(Theme.textSecondary)
-                } else {
-                    ForEach(exemptSites) { site in
-                        HStack {
-                            Image(systemName: "globe").foregroundStyle(Theme.textSecondary)
-                            Text(site.host).font(.starz(15, .medium))
-                        }
-                    }
-                    .onDelete { offsets in
-                        let hosts = offsets.map { exemptSites[$0].host }
-                        for host in hosts { store.setAdBlockExempt(false, host: host) }
-                    }
+                Toggle(isOn: $store.settings.blockAppRedirects) {
+                    SettingsRowLabel(icon: "arrow.up.forward.app", title: "Block App Redirects")
+                }
+                Toggle(isOn: $store.settings.javaScriptEnabled) {
+                    SettingsRowLabel(icon: "curlybraces", title: "Allow JavaScript")
                 }
             } header: {
-                Text("Allowed Sites")
+                Text("Protection")
+            } footer: {
+                Text("Block App Redirects keeps YouTube, Google and App Store links inside STARZ, and pages may open another app only after you tap and confirm. Turning JavaScript off stops most ads and scripts, but many sites stop working; you can switch it per site from the page menu.")
+            }
+            .listRowBackground(Theme.surface)
+
+            Section {
+                statRow("Requests blocked", blocker.stats.requests)
+                statRow("Ads", blocker.stats.ads)
+                statRow("Trackers", blocker.stats.trackers)
+                statRow("Malware", blocker.stats.malware)
+                statRow("Pop-ups", blocker.stats.popups)
+                statRow("Redirects", blocker.stats.redirects)
+                statRow("App launches", blocker.stats.appLaunches)
+                Button("Reset Statistics", role: .destructive) { blocker.resetStats() }
+            } header: {
+                Text("Statistics")
+            } footer: {
+                Text("Since \(blocker.stats.since.formatted(date: .abbreviated, time: .omitted)). WebKit doesn't report what it blocks, so STARZ counts the requests pages make to blocked servers. Rules that match only part of an address aren't counted, so the real numbers are higher.")
+            }
+            .listRowBackground(Theme.surface)
+
+            Section {
+                ForEach(blocker.sources) { source in
+                    Toggle(isOn: Binding(get: { source.isEnabled },
+                                         set: { blocker.setEnabled($0, id: source.id) })) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(source.name).font(.starz(15, .medium))
+                            Text(detail(source))
+                                .font(.starz(11, .regular))
+                                .foregroundStyle(source.lastError == nil ? Theme.textTertiary : Theme.danger)
+                        }
+                    }
+                    .swipeActions {
+                        if source.isUserList {
+                            Button("Delete", role: .destructive) { blocker.removeList(id: source.id) }
+                        }
+                    }
+                }
+                NavigationLink { CustomFiltersView() } label: {
+                    Label("Edit My Filters", systemImage: "pencil").foregroundStyle(Theme.accent)
+                }
+                Button {
+                    newListURL = ""
+                    showAddList = true
+                } label: {
+                    Label("Add List by URL", systemImage: "plus").foregroundStyle(Theme.accent)
+                }
+                Button {
+                    blocker.updateNow()
+                } label: {
+                    Label("Update Lists Now", systemImage: "arrow.clockwise").foregroundStyle(Theme.accent)
+                }
+                .disabled(blocker.isWorking)
+            } header: {
+                Text("Filter Lists")
+            } footer: {
+                Text("Lists update automatically every 4 days. Each list applies from the level shown. Some filters use features WebKit doesn't have (scriptlets, procedural hiding); those are counted as unsupported.")
+            }
+            .listRowBackground(Theme.surface)
+
+            Section {
+                ForEach(allowedSites) { site in
+                    HStack {
+                        Image(systemName: "globe").foregroundStyle(Theme.textSecondary)
+                        Text(site.host).font(.starz(15, .medium))
+                    }
+                }
+                .onDelete { offsets in
+                    let hosts = offsets.map { allowedSites[$0].host }
+                    for host in hosts { store.setAdBlockExempt(false, host: host) }
+                }
+                Button {
+                    newSite = ""
+                    showAddSite = true
+                } label: {
+                    Label("Add Website", systemImage: "plus").foregroundStyle(Theme.accent)
+                }
+            } header: {
+                Text("Allowlist")
+            } footer: {
+                Text("Nothing is blocked on these sites. You can also use Block Ads on This Site in the page menu.")
             }
             .listRowBackground(Theme.surface)
         }
         .starzList()
         .navigationTitle("Ad & Tracker Blocker")
         .navigationBarTitleDisplayMode(.inline)
+        .alert("Add Filter List", isPresented: $showAddList) {
+            TextField("https://example.com/list.txt", text: $newListURL)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .keyboardType(.URL)
+            Button("Add") {
+                if let url = URL(string: newListURL.trimmingCharacters(in: .whitespaces)) { blocker.addList(url: url) }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Adblock Plus–style lists and hosts files are supported. User lists apply from Low.")
+        }
+        .alert("Allow Website", isPresented: $showAddSite) {
+            TextField("example.com", text: $newSite)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            Button("Add") {
+                let host = URLHelpers.webURL(from: newSite)?.host ?? newSite
+                if !host.isEmpty { store.setAdBlockExempt(true, host: host) }
+            }
+            Button("Cancel", role: .cancel) {}
+        }
+    }
+
+    private func statRow(_ title: String, _ value: Int) -> some View {
+        HStack {
+            Text(title).font(.starz(14, .regular))
+            Spacer()
+            Text(value.formatted())
+                .font(.starz(14, .medium))
+                .foregroundStyle(Theme.textSecondary)
+                .monospacedDigit()
+        }
+    }
+
+    private func detail(_ source: FilterSource) -> String {
+        var parts = ["From \(source.minLevel.title)"]
+        if let error = source.lastError {
+            parts.append(error)
+        } else if source.isCompiled {
+            parts.append("\(source.ruleCount.formatted()) rules")
+            if source.skipped > 0 { parts.append("\(source.skipped.formatted()) unsupported") }
+        } else if source.url != nil && source.lastUpdated == nil && Bundle.main.url(forResource: source.id, withExtension: "txt") == nil {
+            parts.append("Not downloaded yet")
+        } else if source.minLevel > level {
+            parts.append("Not in use")
+        } else {
+            parts.append("Preparing")
+        }
+        if let date = source.lastUpdated {
+            parts.append("updated " + date.formatted(.relative(presentation: .named)))
+        }
+        return parts.joined(separator: " · ")
+    }
+}
+
+struct CustomFiltersView: View {
+    @State private var text = ContentBlocker.shared.customFilters
+
+    var body: some View {
+        List {
+            Section {
+                TextEditor(text: $text)
+                    .font(.system(size: 13, design: .monospaced))
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .frame(minHeight: 260)
+                    .scrollContentBackground(.hidden)
+            } footer: {
+                Text("One filter per line in Adblock Plus syntax, for example:\n||ads.example.com^\n||example.com/banner/*\nexample.com##.sponsor-box\n@@||example.com/needed.js\nLines starting with ! are comments.")
+            }
+            .listRowBackground(Theme.surface)
+        }
+        .starzList()
+        .navigationTitle("My Filters")
+        .navigationBarTitleDisplayMode(.inline)
+        .onDisappear { ContentBlocker.shared.setCustomFilters(text) }
     }
 }
 
@@ -335,6 +501,7 @@ struct SitePermissionsView: View {
         if site.camera != .ask { parts.append("Camera: \(site.camera.label)") }
         if site.microphone != .ask { parts.append("Mic: \(site.microphone.label)") }
         if site.javaScriptBlocked { parts.append("JavaScript off") }
+        if site.javaScriptAllowed { parts.append("JavaScript on") }
         if site.adBlockExempt { parts.append("Ads allowed") }
         return parts.isEmpty ? "Default" : parts.joined(separator: " · ")
     }
@@ -370,11 +537,22 @@ struct SitePermissionDetailView: View {
                 } label: {
                     SettingsRowLabel(icon: "mic", title: "Microphone")
                 }
-                Toggle(isOn: binding(\.javaScriptBlocked)) {
-                    SettingsRowLabel(icon: "curlybraces", title: "Block JavaScript")
+                Picker(selection: Binding(
+                    get: { permission.javaScriptBlocked ? PermissionDecision.deny : permission.javaScriptAllowed ? .allow : .ask },
+                    set: { choice in
+                        var p = permission
+                        p.javaScriptBlocked = choice == .deny
+                        p.javaScriptAllowed = choice == .allow
+                        store.updatePermission(p)
+                    })) {
+                    Text("Default").tag(PermissionDecision.ask)
+                    Text("Allow").tag(PermissionDecision.allow)
+                    Text("Block").tag(PermissionDecision.deny)
+                } label: {
+                    SettingsRowLabel(icon: "curlybraces", title: "JavaScript")
                 }
                 Toggle(isOn: binding(\.adBlockExempt)) {
-                    SettingsRowLabel(icon: "rectangle.badge.checkmark", title: "Allow Ads")
+                    SettingsRowLabel(icon: "rectangle.badge.checkmark", title: "Don't Block Anything")
                 }
             }
             .listRowBackground(Theme.surface)
@@ -620,6 +798,15 @@ struct AboutView: View {
                 Text("Built with SwiftUI and Apple WebKit.")
                     .font(.starz(13, .regular))
                     .foregroundStyle(Theme.textSecondary)
+            }
+            .listRowBackground(Theme.surface)
+
+            Section {
+                Text("The ad blocker uses EasyList and EasyPrivacy by The EasyList authors (easylist.to), and Fanboy's Annoyance List by Fanboy (fanboy.co.nz), dual-licensed under GPLv3 and CC BY-SA 3.0, plus the URLhaus malware domain list by abuse.ch (CC0). The lists are bundled and updated unchanged.")
+                    .font(.starz(13, .regular))
+                    .foregroundStyle(Theme.textSecondary)
+            } header: {
+                Text("Filter lists")
             }
             .listRowBackground(Theme.surface)
         }

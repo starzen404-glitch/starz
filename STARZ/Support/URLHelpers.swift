@@ -60,6 +60,15 @@ enum URLHelpers {
         displayHost(host.lowercased())
     }
 
+    /// True when both hosts belong to the same site, e.g. cdn.example.com and www.example.com.
+    /// shortcut: compares the last two labels, so example.co.uk sites all look alike; a public-suffix list would fix that.
+    static func isSameSite(_ a: String, _ b: String) -> Bool {
+        func site(_ host: String) -> String {
+            host.lowercased().split(separator: ".").suffix(2).joined(separator: ".")
+        }
+        return !a.isEmpty && site(a) == site(b)
+    }
+
     // MARK: Tracking parameter removal
 
     private static let trackingParameters: Set<String> = [

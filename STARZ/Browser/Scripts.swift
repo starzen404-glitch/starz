@@ -56,6 +56,79 @@ enum Scripts {
     })();
     """#
 
+    static let statsHandlerName = "starzRequests"
+
+    /// Reports the third-party hosts a page asks for, so STARZ can count what its content blockers
+    /// stopped (WebKit doesn't say). Covers elements, fetch, XHR, beacons and script-made images.
+    static let blockStats = #"""
+    (function () {
+      if (window.__starzStatsInstalled) { return; }
+      window.__starzStatsInstalled = true;
+      var seen = {}, queue = [], timer = null, count = 0;
+      function flush() {
+        timer = null;
+        if (!queue.length) { return; }
+        try { window.webkit.messageHandlers.starzRequests.postMessage(queue); } catch (e) {}
+        queue = [];
+      }
+      function note(u) {
+        if (!u || count > 3000) { return; }
+        var a;
+        try { a = new URL(String(u), document.baseURI); } catch (e) { return; }
+        if (!/^https?:$/.test(a.protocol) || a.hostname === location.hostname || seen[a.href]) { return; }
+        seen[a.href] = true;
+        count++;
+        queue.push(a.hostname);
+        if (!timer) { timer = setTimeout(flush, 800); }
+      }
+      var selector = 'script[src],img[src],iframe[src],frame[src],embed[src],source[src],video[src],audio[src],link[href][rel~=stylesheet],link[href][rel~=preload],object[data]';
+      function scan(el) {
+        if (el.nodeType !== 1) { return; }
+        if (el.matches && el.matches(selector)) { note(el.src || el.href || el.data); }
+        if (el.querySelectorAll) {
+          var found = el.querySelectorAll(selector);
+          for (var i = 0; i < found.length; i++) { note(found[i].src || found[i].href || found[i].data); }
+        }
+      }
+      try {
+        new MutationObserver(function (records) {
+          for (var i = 0; i < records.length; i++) {
+            var r = records[i];
+            if (r.type === 'attributes') { scan(r.target); continue; }
+            for (var j = 0; j < r.addedNodes.length; j++) { scan(r.addedNodes[j]); }
+          }
+        }).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['src', 'href', 'data'] });
+      } catch (e) {}
+      var origFetch = window.fetch;
+      if (origFetch) {
+        window.fetch = function (input) {
+          note(input && input.url ? input.url : input);
+          return origFetch.apply(this, arguments);
+        };
+      }
+      var origOpen = XMLHttpRequest.prototype.open;
+      XMLHttpRequest.prototype.open = function (method, url) {
+        note(url);
+        return origOpen.apply(this, arguments);
+      };
+      if (navigator.sendBeacon) {
+        var origBeacon = navigator.sendBeacon;
+        navigator.sendBeacon = function (url) {
+          note(url);
+          return origBeacon.apply(this, arguments);
+        };
+      }
+      var imgSrc = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src');
+      if (imgSrc && imgSrc.set) {
+        Object.defineProperty(HTMLImageElement.prototype, 'src', {
+          get: imgSrc.get,
+          set: function (v) { note(v); imgSrc.set.call(this, v); },
+          configurable: true, enumerable: imgSrc.enumerable
+        });
+      }
+    })();
+    """#
+
     static func errorPage(title: String, message: String, url: URL?) -> String {
         let safeTitle = escape(title)
         let safeMessage = escape(message)

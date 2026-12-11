@@ -9,12 +9,34 @@ struct Toast: Equatable, Identifiable {
     let icon: String
 }
 
+/// What the download confirmation panel shows.
+struct PendingDownload: Identifiable {
+    let id = UUID()
+    let url: URL
+    var filename: String
+    var title: String
+    var mimeType: String?
+    /// nil while unknown; the server doesn't always say.
+    var size: Int64?
+    var isChecking = false
+    let tab: BrowserTab?
+
+    var format: String {
+        let ext = (filename as NSString).pathExtension.uppercased()
+        if !ext.isEmpty { return ext }
+        if let mimeType, let sub = mimeType.split(separator: "/").last { return sub.uppercased() }
+        return "Unknown"
+    }
+}
+
 /// Owns every open tab, the shared WebKit configuration, and the "Open All Websites" action.
 @MainActor
 final class TabManager: ObservableObject {
     @Published private(set) var tabs: [BrowserTab] = []
     @Published var selectedTabID: UUID
     @Published var toast: Toast? = nil
+    /// A download waiting for the user to confirm it.
+    @Published var pendingDownload: PendingDownload? = nil
 
     let store: AppStore
     let downloads: DownloadManager
@@ -41,7 +63,17 @@ final class TabManager: ObservableObject {
             selectedTabID = tab.id
         }
 
+        ContentBlocker.shared.level = store.settings.blockingLevel
         store.$settings
+            .removeDuplicates()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] settings in
+                ContentBlocker.shared.level = settings.blockingLevel
+                self?.applyContentBlockingToAll()
+            }
+            .store(in: &cancellables)
+
+        ContentBlocker.shared.$generation
             .removeDuplicates()
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.applyContentBlockingToAll() }
@@ -85,13 +117,18 @@ final class TabManager: ObservableObject {
         config.allowsPictureInPictureMediaPlayback = true
         config.allowsAirPlayForMediaPlayback = true
         config.mediaTypesRequiringUserActionForPlayback = settings.blockAutoplay ? .all : .audio
-        config.preferences.javaScriptCanOpenWindowsAutomatically = !settings.popupBlockingEnabled
+        // Pop-ups need a tap; BrowserTab then filters them by blocking level.
+        config.preferences.javaScriptCanOpenWindowsAutomatically = false
         config.preferences.isFraudulentWebsiteWarningEnabled = true
         config.preferences.isElementFullscreenEnabled = true
         config.defaultWebpagePreferences.allowsContentJavaScript = settings.javaScriptEnabled
 
         let controller = WKUserContentController()
         controller.add(scriptRouter, name: Scripts.mediaHandlerName)
+        controller.add(scriptRouter, name: Scripts.statsHandlerName)
+        controller.addUserScript(WKUserScript(source: Scripts.blockStats,
+                                              injectionTime: .atDocumentStart,
+                                              forMainFrameOnly: false))
         if settings.mediaDetectionEnabled {
             controller.addUserScript(WKUserScript(source: Scripts.mediaDetection,
                                                   injectionTime: .atDocumentEnd,
@@ -110,21 +147,27 @@ final class TabManager: ObservableObject {
 
     // MARK: - Content blocking
 
-    func applyContentBlocking(to tab: BrowserTab, host: String?) {
-        let settings = store.settings
-        let blocker = ContentBlocker.shared
-        let exempt = host.map { !$0.isEmpty && store.isAdBlockExempt($0) } ?? false
+    /// True when content blocking applies to pages from `host` (blocking is on and the site isn't allowlisted).
+    func isBlocking(host: String?) -> Bool {
+        store.settings.blockingLevel != .off && !(host.map { !$0.isEmpty && store.isAdBlockExempt($0) } ?? false)
+    }
 
-        var lists: [WKContentRuleList] = []
-        if !exempt {
-            if settings.adBlockingEnabled, let l = blocker.ads { lists.append(l) }
-            if settings.adBlockingEnabled, settings.cosmeticFilteringEnabled, let l = blocker.cosmetic { lists.append(l) }
-            if settings.trackerBlockingEnabled, let l = blocker.trackers { lists.append(l) }
-        }
-        let signature = "\(blocker.isReady)|\(exempt)|\(settings.adBlockingEnabled)|\(settings.cosmeticFilteringEnabled)|\(settings.trackerBlockingEnabled)"
+    /// JavaScript for pages from `host`: the site's own choice, otherwise the global setting.
+    func isJavaScriptEnabled(host: String) -> Bool {
+        guard !host.isEmpty, let permission = store.permission(for: host) else { return store.settings.javaScriptEnabled }
+        if permission.javaScriptBlocked { return false }
+        return permission.javaScriptAllowed || store.settings.javaScriptEnabled
+    }
+
+    /// Swaps in the rule lists for the page's level and allowlist state. Called while deciding a
+    /// main-frame navigation; WebKit applies the change to that same navigation.
+    func applyContentBlocking(to tab: BrowserTab, host: String?) {
+        let blocker = ContentBlocker.shared
+        let level = isBlocking(host: host) ? store.settings.blockingLevel : .off
+        let signature = "\(level.rawValue)|\(blocker.generation)"
         guard signature != tab.appliedBlockingSignature else { return }
         tab.contentController.removeAllContentRuleLists()
-        for list in lists { tab.contentController.add(list) }
+        for list in blocker.ruleLists(for: level) { tab.contentController.add(list) }
         tab.appliedBlockingSignature = signature
     }
 
@@ -278,20 +321,82 @@ final class TabManager: ObservableObject {
 
     // MARK: - Downloads
 
-    func startDownload(url: URL, suggestedFilename: String?, from tab: BrowserTab?) {
-        let name = suggestedFilename ?? url.lastPathComponent
+    /// Asks before downloading (when that setting is on), showing what the file is first.
+    func startDownload(url: URL, suggestedFilename: String?, from tab: BrowserTab?,
+                       response: URLResponse? = nil, title: String? = nil) {
         guard store.settings.askBeforeDownloading else {
             performDownload(url: url, suggestedFilename: suggestedFilename, from: tab)
             return
         }
-        let alert = UIAlertController(title: "Download File?",
-                                      message: name.isEmpty || name == "/" ? url.host : name,
-                                      preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        alert.addAction(UIAlertAction(title: "Download", style: .default) { [weak self] _ in
-            self?.performDownload(url: url, suggestedFilename: suggestedFilename, from: tab)
-        })
-        Presenter.present(alert)
+        let length = response?.expectedContentLength ?? -1
+        var pending = PendingDownload(url: url,
+                                      filename: DownloadManager.sanitizedFilename(suggestedFilename ?? url.lastPathComponent, fallback: url),
+                                      title: title ?? tab?.title ?? "",
+                                      mimeType: response?.mimeType,
+                                      size: length > 0 ? length : nil,
+                                      tab: tab)
+        pending.isChecking = pending.size == nil
+        pendingDownload = pending
+        if pending.isChecking { inspect(pending, keepName: suggestedFilename != nil) }
+    }
+
+    func confirmDownload() {
+        guard let pending = pendingDownload else { return }
+        pendingDownload = nil
+        performDownload(url: pending.url, suggestedFilename: pending.filename, from: pending.tab)
+    }
+
+    /// Asks the server for the file's size, type and name without downloading it.
+    private func inspect(_ pending: PendingDownload, keepName: Bool) {
+        Task { [weak self] in
+            guard let self else { return }
+            let request = await self.downloadRequest(url: pending.url, from: pending.tab)
+            let response = await Self.headers(for: request)
+            guard var current = self.pendingDownload, current.id == pending.id else { return }
+            current.isChecking = false
+            if let response {
+                if let size = Self.totalSize(response) { current.size = size }
+                current.mimeType = response.mimeType ?? current.mimeType
+                if !keepName, let name = response.suggestedFilename, current.filename == pending.filename,
+                   (name as NSString).pathExtension.isEmpty == false {
+                    current.filename = DownloadManager.sanitizedFilename(name, fallback: pending.url)
+                }
+            }
+            self.pendingDownload = current
+        }
+    }
+
+    /// HEAD first; servers that refuse it get a one-byte ranged GET, cancelled after the headers.
+    private static func headers(for request: URLRequest) async -> HTTPURLResponse? {
+        var head = request
+        head.httpMethod = "HEAD"
+        head.timeoutInterval = 15
+        if let (_, response) = try? await URLSession.shared.data(for: head),
+           let http = response as? HTTPURLResponse, http.statusCode < 400, totalSize(http) != nil {
+            return http
+        }
+        var ranged = request
+        ranged.setValue("bytes=0-0", forHTTPHeaderField: "Range")
+        ranged.timeoutInterval = 15
+        guard let (bytes, response) = try? await URLSession.shared.bytes(for: ranged) else { return nil }
+        bytes.task.cancel()
+        return (response as? HTTPURLResponse).flatMap { $0.statusCode < 400 ? $0 : nil }
+    }
+
+    private static func totalSize(_ response: HTTPURLResponse) -> Int64? {
+        if let range = response.value(forHTTPHeaderField: "Content-Range"),
+           let total = range.split(separator: "/").last.flatMap({ Int64($0) }), total > 0 {
+            return total
+        }
+        if response.statusCode != 206, response.expectedContentLength > 0 { return response.expectedContentLength }
+        return nil
+    }
+
+    private func downloadRequest(url: URL, from tab: BrowserTab?) async -> URLRequest {
+        let dataStore = tab?.webView.configuration.websiteDataStore ?? WKWebsiteDataStore.default()
+        let cookies = await dataStore.httpCookieStore.allCookies()
+        return DownloadManager.request(url: url, cookies: cookies, referer: tab?.url?.absoluteString,
+                                       userAgent: TabManager.downloadUserAgent)
     }
 
     private func performDownload(url: URL, suggestedFilename: String?, from tab: BrowserTab?) {

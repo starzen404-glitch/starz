@@ -69,14 +69,24 @@ private struct MenuContent: View {
                         }
                         divider
                         MenuToggleRow(icon: "shield.lefthalf.filled",
-                                      title: "Block Ads on This Site",
+                                      title: tab.blockedCount > 0 ? "Block Ads on This Site · \(tab.blockedCount) blocked"
+                                                                  : "Block Ads on This Site",
                                       isOn: Binding(
                                         get: { !store.isAdBlockExempt(host) },
                                         set: { block in
                                             store.setAdBlockExempt(!block, host: host)
                                             tab.reload()
                                         }))
-                        .disabled(!store.settings.adBlockingEnabled && !store.settings.trackerBlockingEnabled)
+                        .disabled(store.settings.blockingLevel == .off)
+                        divider
+                        MenuToggleRow(icon: "curlybraces",
+                                      title: "JavaScript on This Site",
+                                      isOn: Binding(
+                                        get: { tabs.isJavaScriptEnabled(host: host) },
+                                        set: { enabled in
+                                            store.setJavaScript(enabled, host: host)
+                                            tab.reload()
+                                        }))
                         divider
                         MenuRow(icon: "link", title: "Copy Link") {
                             if let url = tab.url {
@@ -262,7 +272,7 @@ private struct MediaList: View {
                                     }
                                     Spacer()
                                     Button {
-                                        tabs.startDownload(url: media.url, suggestedFilename: nil, from: tab)
+                                        tabs.startDownload(url: media.url, suggestedFilename: nil, from: tab, title: media.title)
                                     } label: {
                                         Image(systemName: "arrow.down")
                                             .font(.system(size: 14, weight: .bold))

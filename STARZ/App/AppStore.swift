@@ -269,6 +269,14 @@ final class AppStore: ObservableObject {
         updatePermission(p)
     }
 
+    /// Saves a per-site JavaScript choice; matching the global setting clears it.
+    func setJavaScript(_ enabled: Bool, host: String) {
+        var p = permission(for: host) ?? SitePermission(host: URLHelpers.normalizedHost(host))
+        p.javaScriptBlocked = !enabled && settings.javaScriptEnabled
+        p.javaScriptAllowed = enabled && !settings.javaScriptEnabled
+        updatePermission(p)
+    }
+
     // MARK: - Backup & restore
 
     func makeBackup(includeHistory: Bool) throws -> URL {

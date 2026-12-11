@@ -183,13 +183,15 @@ struct SitePermission: Identifiable, Codable, Hashable {
     var camera: PermissionDecision = .ask
     var microphone: PermissionDecision = .ask
     var javaScriptBlocked: Bool = false
+    /// Runs JavaScript on this site even when it is switched off globally.
+    var javaScriptAllowed: Bool = false
     var adBlockExempt: Bool = false
 
     var id: String { host }
 
     /// True when the entry still carries any non-default choice.
     var isMeaningful: Bool {
-        camera != .ask || microphone != .ask || javaScriptBlocked || adBlockExempt
+        camera != .ask || microphone != .ask || javaScriptBlocked || javaScriptAllowed || adBlockExempt
     }
 }
 
@@ -200,11 +202,40 @@ extension SitePermission {
         camera = (try? c.decode(PermissionDecision.self, forKey: .camera)) ?? .ask
         microphone = (try? c.decode(PermissionDecision.self, forKey: .microphone)) ?? .ask
         javaScriptBlocked = (try? c.decode(Bool.self, forKey: .javaScriptBlocked)) ?? false
+        javaScriptAllowed = (try? c.decode(Bool.self, forKey: .javaScriptAllowed)) ?? false
         adBlockExempt = (try? c.decode(Bool.self, forKey: .adBlockExempt)) ?? false
     }
 }
 
 // MARK: - Settings
+
+/// How hard the content blocker works. Each level adds to the one before it.
+enum BlockingLevel: Int, Codable, CaseIterable, Identifiable, Comparable {
+    case off, low, balanced, high, extreme
+
+    var id: Int { rawValue }
+    static func < (a: BlockingLevel, b: BlockingLevel) -> Bool { a.rawValue < b.rawValue }
+
+    var title: String {
+        switch self {
+        case .off: return "Off"
+        case .low: return "Low"
+        case .balanced: return "Balanced"
+        case .high: return "High"
+        case .extreme: return "Extreme"
+        }
+    }
+
+    var summary: String {
+        switch self {
+        case .off: return "Nothing is blocked."
+        case .low: return "Known ad, tracker and malware servers, plus your own filters."
+        case .balanced: return "Adds EasyList and EasyPrivacy: most ads, trackers and pop-unders."
+        case .high: return "Adds site-specific hiding, Fanboy's Annoyances (cookie banners, pop-ups) and blocks tab-under redirects."
+        case .extreme: return "Adds blocking of all third-party scripts, frames and cookies, and all script pop-ups. Breaks many sites, embedded video players included."
+        }
+    }
+}
 
 struct AppSettings: Codable, Equatable {
     var searchEngine: SearchEngine = .duckDuckGo
@@ -225,12 +256,11 @@ struct AppSettings: Codable, Equatable {
     var historyEnabled: Bool = true
     var stripTrackingParameters: Bool = true
     var javaScriptEnabled: Bool = true
-    var popupBlockingEnabled: Bool = true
 
     // Content blocking
-    var adBlockingEnabled: Bool = true
-    var trackerBlockingEnabled: Bool = true
-    var cosmeticFilteringEnabled: Bool = true
+    var blockingLevel: BlockingLevel = .balanced
+    /// Websites may only open other apps (YouTube, Google, App Store…) after a tap and a confirmation.
+    var blockAppRedirects: Bool = true
 
     // Downloads
     var mediaDetectionEnabled: Bool = true
@@ -261,13 +291,21 @@ extension AppSettings {
         historyEnabled = value(.historyEnabled, d.historyEnabled)
         stripTrackingParameters = value(.stripTrackingParameters, d.stripTrackingParameters)
         javaScriptEnabled = value(.javaScriptEnabled, d.javaScriptEnabled)
-        popupBlockingEnabled = value(.popupBlockingEnabled, d.popupBlockingEnabled)
-        adBlockingEnabled = value(.adBlockingEnabled, d.adBlockingEnabled)
-        trackerBlockingEnabled = value(.trackerBlockingEnabled, d.trackerBlockingEnabled)
-        cosmeticFilteringEnabled = value(.cosmeticFilteringEnabled, d.cosmeticFilteringEnabled)
+        blockAppRedirects = value(.blockAppRedirects, d.blockAppRedirects)
+        if let level = try? c.decode(BlockingLevel.self, forKey: .blockingLevel) {
+            blockingLevel = level
+        } else if let legacy = try? decoder.container(keyedBy: LegacyKeys.self),
+                  (try? legacy.decode(Bool.self, forKey: .adBlockingEnabled)) == false,
+                  (try? legacy.decode(Bool.self, forKey: .trackerBlockingEnabled)) == false {
+            blockingLevel = .off // the user had switched both old blockers off
+        }
         mediaDetectionEnabled = value(.mediaDetectionEnabled, d.mediaDetectionEnabled)
         askBeforeDownloading = value(.askBeforeDownloading, d.askBeforeDownloading)
     }
+}
+
+private enum LegacyKeys: String, CodingKey {
+    case adBlockingEnabled, trackerBlockingEnabled
 }
 
 // MARK: - Backup
