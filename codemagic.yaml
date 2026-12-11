@@ -5,13 +5,6 @@ workflows:
     max_build_duration: 45
     environment:
       xcode: latest
-    triggering:
-      events:
-        - push
-      branch_patterns:
-        - pattern: "*"
-          include: true
-      cancel_previous_builds: true
     scripts:
       - name: Show Xcode version
         script: xcodebuild -version
