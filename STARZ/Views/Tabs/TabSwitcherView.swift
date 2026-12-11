@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Grid of open tabs, with separate normal and private groups.
+/// Open tabs: a list on iPhone, a grid of previews on iPad; normal and private tabs separately.
 struct TabSwitcherView: View {
     var embedded: Bool
 
@@ -16,25 +16,39 @@ struct TabSwitcherView: View {
         VStack(spacing: 0) {
             header
             ScrollView {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: embedded ? 210 : 150), spacing: 14)],
-                          spacing: 14) {
-                    ForEach(visibleTabs) { tab in
-                        TabCard(tab: tab,
-                                isSelected: tab.id == tabs.selectedTabID,
-                                onSelect: { select(tab) },
-                                onClose: {
-                                    withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { tabs.close(tab) }
-                                })
-                        .transition(.scale(scale: 0.85).combined(with: .opacity))
+                if embedded {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 200), spacing: 12)], spacing: 12) {
+                        ForEach(visibleTabs) { tab in
+                            TabCard(tab: tab,
+                                    isSelected: tab.id == tabs.selectedTabID,
+                                    onSelect: { select(tab) },
+                                    onClose: { close(tab) })
+                            .transition(.opacity)
+                        }
                     }
+                    .padding(16)
+                } else {
+                    VStack(spacing: 0) {
+                        ForEach(Array(visibleTabs.enumerated()), id: \.element.id) { index, tab in
+                            TabRow(tab: tab, index: index + 1,
+                                   isSelected: tab.id == tabs.selectedTabID,
+                                   onSelect: { select(tab) },
+                                   onClose: { close(tab) })
+                            .transition(.opacity)
+                            if index < visibleTabs.count - 1 {
+                                Rectangle().fill(Theme.stroke).frame(height: 1).padding(.leading, 44)
+                            }
+                        }
+                    }
+                    .starzCard(radius: 12)
+                    .padding(16)
                 }
-                .padding(16)
-                .animation(.spring(response: 0.35, dampingFraction: 0.85), value: visibleTabs.map(\.id))
             }
+            .animation(.easeOut(duration: 0.2), value: visibleTabs.map(\.id))
             .overlay {
                 if visibleTabs.isEmpty {
                     EmptyStateView(icon: showPrivate ? "eye.slash" : "square.on.square",
-                                   title: showPrivate ? "No Private Tabs" : "No Tabs",
+                                   title: showPrivate ? "No private tabs" : "No tabs",
                                    message: showPrivate
                                    ? "Private tabs don't save history, and their cookies and site data are erased when you close them."
                                    : "Open a new tab to start browsing.")
@@ -50,23 +64,25 @@ struct TabSwitcherView: View {
         .confirmationDialog("Close all \(showPrivate ? "private " : "")tabs?",
                             isPresented: $confirmCloseAll, titleVisibility: .visible) {
             Button("Close \(visibleTabs.count) Tabs", role: .destructive) {
-                withAnimation { tabs.closeAll(isPrivate: showPrivate) }
+                withAnimation(.easeOut(duration: 0.2)) { tabs.closeAll(isPrivate: showPrivate) }
             }
         }
     }
 
     private var header: some View {
-        HStack {
-            Text(embedded ? "Tabs" : "")
-                .font(.starz(22, .bold))
-                .foregroundStyle(Theme.textPrimary)
-                .frame(minWidth: embedded ? 80 : 0, alignment: .leading)
+        HStack(spacing: 12) {
+            HStack(spacing: 8) {
+                ConsoleLabel(text: showPrivate ? "Private" : "Tabs", color: Theme.textPrimary, size: 13)
+                BracketCount(count: visibleTabs.count, color: Theme.accent, size: 13)
+            }
             Spacer()
             ModeToggle(showPrivate: $showPrivate,
                        normalCount: tabs.tabList(isPrivate: false).count,
                        privateCount: tabs.tabList(isPrivate: true).count)
-            Spacer()
-            Color.clear.frame(width: embedded ? 80 : 0, height: 1)
+            if !embedded {
+                Button { finish() } label: { ConsoleLabel(text: "Done", color: Theme.accent) }
+                    .buttonStyle(.plain)
+            }
         }
         .padding(.horizontal, 16)
         .padding(.top, 12)
@@ -74,37 +90,31 @@ struct TabSwitcherView: View {
     }
 
     private var footer: some View {
-        HStack {
+        HStack(spacing: 8) {
             Button("Close All") { confirmCloseAll = true }
-                .font(.starz(16, .medium))
-                .foregroundStyle(visibleTabs.isEmpty ? Theme.textTertiary : Theme.danger)
+                .buttonStyle(SecondaryPillButtonStyle(height: 40))
                 .disabled(visibleTabs.isEmpty)
-                .frame(minWidth: 90, alignment: .leading)
-            Spacer()
+                .opacity(visibleTabs.isEmpty ? 0.5 : 1)
             Button {
                 let tab = tabs.newTab(isPrivate: showPrivate)
                 tabs.select(tab)
                 finish()
             } label: {
-                Image(systemName: "plus")
-                    .font(.system(size: 22, weight: .semibold))
-                    .foregroundStyle(Theme.onAccent)
-                    .frame(width: 56, height: 56)
-                    .background(Circle().fill(Theme.accentGradient))
-                    .shadow(color: Theme.accent.opacity(0.3), radius: 12, y: 4)
+                HStack(spacing: 6) {
+                    Image(systemName: "plus").font(.system(size: 12, weight: .regular))
+                    Text(showPrivate ? "New Private Tab" : "New Tab")
+                }
             }
-            .buttonStyle(PressableButtonStyle())
-            .accessibilityLabel(showPrivate ? "New Private Tab" : "New Tab")
-            Spacer()
-            Button("Done") { finish() }
-                .font(.starz(16, .semibold))
-                .foregroundStyle(Theme.accent)
-                .frame(minWidth: 90, alignment: .trailing)
+            .buttonStyle(PrimaryPillButtonStyle(height: 40))
         }
-        .padding(.horizontal, 24)
-        .padding(.vertical, 10)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
         .background(Theme.background)
         .overlay(alignment: .top) { Rectangle().fill(Theme.stroke).frame(height: 1) }
+    }
+
+    private func close(_ tab: BrowserTab) {
+        withAnimation(.easeOut(duration: 0.2)) { tabs.close(tab) }
     }
 
     private func select(_ tab: BrowserTab) {
@@ -125,42 +135,87 @@ private struct ModeToggle: View {
     @Binding var showPrivate: Bool
     let normalCount: Int
     let privateCount: Int
-    @Namespace private var namespace
 
     var body: some View {
-        HStack(spacing: 4) {
-            segment(title: "Tabs", count: normalCount, isPrivate: false)
-            segment(title: "Private", count: privateCount, isPrivate: true)
+        HStack(spacing: 0) {
+            segment(icon: "square.on.square", count: normalCount, isPrivate: false)
+            segment(icon: "eye.slash", count: privateCount, isPrivate: true)
         }
-        .padding(4)
-        .background(Capsule().fill(Theme.surface))
-        .overlay(Capsule().strokeBorder(Theme.stroke))
+        .padding(2)
+        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Theme.stroke))
     }
 
-    private func segment(title: String, count: Int, isPrivate: Bool) -> some View {
+    private func segment(icon: String, count: Int, isPrivate: Bool) -> some View {
         let selected = showPrivate == isPrivate
         return Button {
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { showPrivate = isPrivate }
+            withAnimation(.easeOut(duration: 0.15)) { showPrivate = isPrivate }
         } label: {
             HStack(spacing: 6) {
-                Image(systemName: isPrivate ? "eye.slash" : "square.on.square")
-                    .font(.system(size: 13, weight: .semibold))
-                Text("\(title) \(count)")
-                    .font(.starz(14, .semibold))
-                    .monospacedDigit()
+                Image(systemName: icon).font(.system(size: 11, weight: .regular))
+                Text("\(count)").font(.starzMono(12)).monospacedDigit()
             }
-            .foregroundStyle(selected ? Theme.onAccent : Theme.textSecondary)
-            .padding(.horizontal, 14)
-            .frame(height: 34)
-            .background {
-                if selected {
-                    Capsule()
-                        .fill(isPrivate ? AnyShapeStyle(Theme.privateTint) : AnyShapeStyle(Theme.accentGradient))
-                        .matchedGeometryEffect(id: "mode", in: namespace)
-                }
-            }
+            .foregroundStyle(selected ? (isPrivate ? Theme.privateTint : Theme.accent) : Theme.textTertiary)
+            .padding(.horizontal, 10)
+            .frame(height: 28 * Theme.density)
+            .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(selected ? Theme.surfaceHighlight : Color.clear))
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(isPrivate ? "Private tabs, \(count)" : "Tabs, \(count)")
+    }
+}
+
+/// One tab as a list row (iPhone): number, site icon, title and address, close.
+private struct TabRow: View {
+    @ObservedObject var tab: BrowserTab
+    let index: Int
+    let isSelected: Bool
+    let onSelect: () -> Void
+    let onClose: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Text(String(format: "%02d", index))
+                .font(.starzMono(11))
+                .foregroundStyle(isSelected ? Theme.accent : Theme.textTertiary)
+                .frame(width: 22, alignment: .leading)
+            Image(systemName: tab.isPrivate ? "eye.slash" : IconGuess.symbol(for: tab.currentOrPendingURL))
+                .font(.system(size: 13, weight: .regular))
+                .foregroundStyle(tab.isPrivate ? Theme.privateTint : Theme.textSecondary)
+                .frame(width: 16)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(tab.displayTitle)
+                    .font(.starz(14, isSelected ? .semibold : .medium))
+                    .foregroundStyle(Theme.textPrimary)
+                    .lineLimit(1)
+                if let url = tab.currentOrPendingURL {
+                    Text(URLHelpers.displayHost(url))
+                        .font(.starzMono(11))
+                        .foregroundStyle(Theme.textTertiary)
+                        .lineLimit(1)
+                }
+            }
+            Spacer(minLength: 8)
+            Button(action: onClose) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 11, weight: .regular))
+                    .foregroundStyle(Theme.textSecondary)
+                    .frame(width: 32, height: 32)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(ToolbarIconStyle())
+            .accessibilityLabel("Close tab")
+        }
+        .padding(.leading, 12)
+        .padding(.trailing, 4)
+        .frame(minHeight: 48 * Theme.density)
+        .background(isSelected ? Theme.surfaceHighlight : Color.clear)
+        .overlay(alignment: .leading) {
+            if isSelected { Rectangle().fill(Theme.accent).frame(width: 2) }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture(perform: onSelect)
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
     }
 }
 
@@ -183,10 +238,9 @@ private struct TabCard: View {
                 Spacer(minLength: 4)
                 Button(action: onClose) {
                     Image(systemName: "xmark")
-                        .font(.system(size: 10, weight: .bold))
+                        .font(.system(size: 10, weight: .regular))
                         .foregroundStyle(Theme.textSecondary)
                         .frame(width: 24, height: 24)
-                        .background(Circle().fill(Theme.surfaceHighlight))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Close tab")
@@ -196,17 +250,16 @@ private struct TabCard: View {
 
             preview
                 .frame(maxWidth: .infinity)
-                .frame(height: 200)
+                .frame(height: 180)
                 .clipped()
         }
         .background(Theme.surface)
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .strokeBorder(isSelected ? Theme.accent : Theme.stroke, lineWidth: isSelected ? 2 : 1)
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(isSelected ? Theme.accent : Theme.stroke, lineWidth: 1)
         )
-        .shadow(color: .black.opacity(0.3), radius: 10, y: 4)
-        .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .onTapGesture(perform: onSelect)
     }
 
@@ -216,9 +269,8 @@ private struct TabCard: View {
             ZStack {
                 Theme.background
                 VStack(spacing: 8) {
-                    StarLogo(size: 30, animated: false)
-                    Text("STARZ").font(.system(size: 14, weight: .semibold)).tracking(1.5)
-                        .foregroundStyle(Theme.textSecondary)
+                    StarLogo(size: 18)
+                    ConsoleLabel(text: "STARZ", color: Theme.textTertiary)
                 }
             }
         } else if let snapshot = tab.snapshot {

@@ -10,7 +10,7 @@ struct PadRootView: View {
         HStack(spacing: 0) {
             if sidebarVisible {
                 PadSidebar()
-                    .frame(width: 268)
+                    .frame(width: 256)
                     .transition(.move(edge: .leading))
                 Rectangle().fill(Theme.stroke).frame(width: 1).ignoresSafeArea()
             }
@@ -75,13 +75,19 @@ private struct PadSidebar: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            BrandMark(style: .inline)
-                .padding(.horizontal, 22)
-                .padding(.top, 18)
-                .padding(.bottom, 22)
+            HStack(spacing: 8) {
+                StarLogo(size: 16)
+                Text("STARZ")
+                    .font(.starz(15, .semibold))
+                    .tracking(3)
+                    .foregroundStyle(Theme.textPrimary)
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 16)
+            .padding(.bottom, 16)
 
             ScrollView {
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 2) {
                     SidebarItem(icon: "house", title: "Home", selected: router.padSection == .browser) {
                         if router.padSection == .browser {
                             withAnimation(.easeInOut(duration: 0.25)) { tabs.selectedTab.goHome() }
@@ -107,7 +113,7 @@ private struct PadSidebar: View {
 
                     Rectangle().fill(Theme.stroke).frame(height: 1)
                         .padding(.vertical, 12)
-                        .padding(.horizontal, 6)
+                        .padding(.horizontal, 8)
 
                     workspacesHeader
                     if workspacesExpanded {
@@ -118,11 +124,11 @@ private struct PadSidebar: View {
                                 Haptics.light()
                             }
                             .contextMenu {
-                                Button { tabs.openAll(ws); router.showBrowser() } label: {
+                                Button { router.showBrowser(); tabs.requestOpenAll(ws) } label: {
                                     Label("Open All Websites", systemImage: "square.stack.3d.up")
                                 }
                                 Button { router.present(.workspaceDetail(ws.id)) } label: {
-                                    Label("Edit Workspace", systemImage: "pencil")
+                                    Label("Edit Collection", systemImage: "pencil")
                                 }
                                 if store.workspaces.count > 1 {
                                     Button(role: .destructive) { workspaceToDelete = ws } label: {
@@ -130,24 +136,24 @@ private struct PadSidebar: View {
                                     }
                                 }
                             }
-                            .transition(.opacity.combined(with: .move(edge: .top)))
+                            .transition(.opacity)
                         }
                         Button {
                             newWorkspaceName = ""
                             showNewWorkspace = true
                         } label: {
-                            HStack(spacing: 10) {
-                                Image(systemName: "plus").font(.system(size: 15, weight: .medium))
-                                Text("New Workspace").font(.starz(15, .medium))
+                            HStack(spacing: 8) {
+                                Image(systemName: "plus").font(.system(size: 12, weight: .regular))
+                                ConsoleLabel(text: "New collection", color: Theme.textSecondary)
                             }
-                            .foregroundStyle(Theme.textPrimary)
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                            .background(Capsule().fill(Theme.surface))
-                            .overlay(Capsule().strokeBorder(Theme.stroke))
+                            .foregroundStyle(Theme.textSecondary)
+                            .frame(maxWidth: .infinity, minHeight: 36 * Theme.density)
+                            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .strokeBorder(Theme.strokeStrong, style: StrokeStyle(lineWidth: 1, dash: [3, 3])))
                         }
                         .buttonStyle(PressableButtonStyle())
-                        .padding(.top, 10)
-                        .padding(.horizontal, 4)
+                        .padding(.top, 8)
+                        .padding(.horizontal, 8)
                     }
                 }
                 .padding(.horizontal, 12)
@@ -162,7 +168,7 @@ private struct PadSidebar: View {
             .padding(.vertical, 10)
         }
         .background(Theme.sidebar.ignoresSafeArea())
-        .alert("New Workspace", isPresented: $showNewWorkspace) {
+        .alert("New Collection", isPresented: $showNewWorkspace) {
             TextField("Name", text: $newWorkspaceName)
             Button("Create") {
                 let id = store.addWorkspace(name: newWorkspaceName)
@@ -176,7 +182,7 @@ private struct PadSidebar: View {
                             isPresented: Binding(get: { workspaceToDelete != nil },
                                                  set: { if !$0 { workspaceToDelete = nil } }),
                             titleVisibility: .visible) {
-            Button("Delete Workspace", role: .destructive) {
+            Button("Delete Collection", role: .destructive) {
                 if let ws = workspaceToDelete { store.deleteWorkspace(ws.id) }
                 workspaceToDelete = nil
             }
@@ -187,21 +193,19 @@ private struct PadSidebar: View {
 
     private var workspacesHeader: some View {
         Button {
-            withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { workspacesExpanded.toggle() }
+            withAnimation(.easeOut(duration: 0.2)) { workspacesExpanded.toggle() }
         } label: {
-            HStack(spacing: 14) {
-                Image(systemName: "square.stack.3d.up")
-                    .font(.system(size: 18, weight: .regular))
-                    .frame(width: 24)
-                Text("Workspaces").font(.starz(17, .medium))
+            HStack(spacing: 8) {
+                ConsoleLabel(text: "Collections")
+                BracketCount(count: store.workspaces.count, color: Theme.textTertiary, size: 11)
                 Spacer()
                 Image(systemName: "chevron.down")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.system(size: 11, weight: .regular))
+                    .foregroundStyle(Theme.textTertiary)
                     .rotationEffect(.degrees(workspacesExpanded ? 0 : -90))
             }
-            .foregroundStyle(Theme.textPrimary)
             .padding(.horizontal, 12)
-            .frame(height: 46)
+            .frame(height: 32)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -218,27 +222,29 @@ private struct SidebarItem: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 14) {
+            HStack(spacing: 12) {
                 ZStack {
                     if let progress {
-                        ProgressRing(progress: progress, lineWidth: 2).frame(width: 28, height: 28)
+                        ProgressRing(progress: progress, lineWidth: 1.5).frame(width: 22, height: 22)
                     }
-                    Image(systemName: selected ? "\(icon).fill" : icon)
-                        .font(.system(size: 18, weight: .regular))
+                    Image(systemName: icon)
+                        .font(.system(size: 14, weight: .regular))
                 }
-                .frame(width: 24)
-                Text(title).font(.starz(17, selected ? .semibold : .medium))
+                .frame(width: 20)
+                .foregroundStyle(selected ? Theme.accent : Theme.textSecondary)
+                Text(title)
+                    .font(.starz(14, selected ? .semibold : .medium))
+                    .foregroundStyle(selected ? Theme.textPrimary : Theme.textSecondary)
                 Spacer()
                 if let badge, badge > 0 {
-                    CountBadge(count: badge)
+                    BracketCount(count: badge, color: Theme.textTertiary, size: 11)
                 }
             }
-            .foregroundStyle(Theme.textPrimary)
             .padding(.horizontal, 12)
-            .frame(height: 48)
+            .frame(height: 36 * Theme.density)
             .background(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(selected ? AnyShapeStyle(Theme.selectionGradient) : AnyShapeStyle(Color.clear))
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(selected ? Theme.surfaceHighlight : Color.clear)
             )
             .contentShape(Rectangle())
         }
@@ -254,29 +260,28 @@ private struct WorkspaceSidebarRow: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 12) {
-                Text(workspace.name)
-                    .font(.starz(16, active ? .semibold : .medium))
-                    .foregroundStyle(Theme.textPrimary)
+                Image(systemName: workspace.icon)
+                    .font(.system(size: 13, weight: .regular))
+                    .foregroundStyle(active ? Theme.accent : Theme.textTertiary)
+                    .frame(width: 20)
+                Text(workspace.name.uppercased())
+                    .font(.starz(12, active ? .semibold : .medium))
+                    .tracking(0.8)
+                    .foregroundStyle(active ? Theme.textPrimary : Theme.textSecondary)
                     .lineLimit(1)
                 Spacer()
-                Text("\(workspace.openAllCount)")
-                    .font(.starz(12, .medium))
-                    .foregroundStyle(Theme.textTertiary)
-                    .monospacedDigit()
-                if active {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 18))
-                        .foregroundStyle(Theme.accent)
-                        .transition(.scale.combined(with: .opacity))
-                }
+                BracketCount(count: workspace.shortcuts.count,
+                             color: active ? Theme.accent : Theme.textTertiary, size: 11)
             }
-            .padding(.leading, 50)
-            .padding(.trailing, 12)
-            .frame(height: 42)
+            .padding(.horizontal, 12)
+            .frame(height: 36 * Theme.density)
             .background(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(active ? AnyShapeStyle(Theme.selectionGradient) : AnyShapeStyle(Color.clear))
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(active ? Theme.surfaceHighlight : Color.clear)
             )
+            .overlay(alignment: .leading) {
+                if active { Rectangle().fill(Theme.accent).frame(width: 2, height: 16) }
+            }
             .contentShape(Rectangle())
         }
         .buttonStyle(PressableButtonStyle())
@@ -302,7 +307,7 @@ private struct PadTabStrip: View {
                                            router.padSection = .browser
                                        },
                                        onClose: {
-                                           withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { tabs.close(tab) }
+                                           withAnimation(.easeOut(duration: 0.2)) { tabs.close(tab) }
                                        })
                             .id(tab.id)
                             .contextMenu {
@@ -311,11 +316,11 @@ private struct PadTabStrip: View {
                                     Label("Close Other Tabs", systemImage: "xmark.square")
                                 }
                             }
-                            .transition(.scale(scale: 0.8).combined(with: .opacity))
+                            .transition(.opacity)
                         }
                     }
                     .padding(.leading, 12)
-                    .animation(.spring(response: 0.3, dampingFraction: 0.85), value: tabs.tabs.map(\.id))
+                    .animation(.easeOut(duration: 0.2), value: tabs.tabs.map(\.id))
                 }
                 .onChange(of: tabs.selectedTabID) { _, id in
                     withAnimation { proxy.scrollTo(id, anchor: .center) }
@@ -327,9 +332,9 @@ private struct PadTabStrip: View {
                 router.padSection = .browser
             } label: {
                 Image(systemName: "plus")
-                    .font(.system(size: 20, weight: .regular))
-                    .foregroundStyle(Theme.textPrimary)
-                    .frame(width: 42, height: 42)
+                    .font(.system(size: 16, weight: .regular))
+                    .foregroundStyle(Theme.textSecondary)
+                    .frame(width: 36 * Theme.density, height: 36 * Theme.density)
             }
             .buttonStyle(ToolbarIconStyle())
             .keyboardShortcut("t", modifiers: .command)
@@ -368,17 +373,17 @@ private struct PadTabChip: View {
                 if tab.isPrivate {
                     Image(systemName: "eye.slash").foregroundStyle(Theme.privateTint)
                 } else if tab.url == nil && tab.pendingURL == nil {
-                    StarShape().fill(Theme.accentGradient).frame(width: 15, height: 15)
+                    StarShape().fill(Theme.accent).frame(width: 12, height: 12)
                 } else {
                     Image(systemName: IconGuess.symbol(for: tab.currentOrPendingURL))
                         .foregroundStyle(Theme.textSecondary)
                 }
             }
-            .font(.system(size: 14, weight: .medium))
-            .frame(width: 18)
+            .font(.system(size: 12, weight: .regular))
+            .frame(width: 16)
 
             Text(tab.displayTitle)
-                .font(.starz(14, selected ? .semibold : .medium))
+                .font(.starz(13, selected ? .semibold : .medium))
                 .foregroundStyle(selected ? Theme.textPrimary : Theme.textSecondary)
                 .lineLimit(1)
 
@@ -389,25 +394,27 @@ private struct PadTabChip: View {
             }
             Button(action: onClose) {
                 Image(systemName: "xmark")
-                    .font(.system(size: 11, weight: .bold))
+                    .font(.system(size: 10, weight: .regular))
                     .foregroundStyle(Theme.textSecondary)
                     .frame(width: 22, height: 22)
-                    .background(Circle().fill(selected ? Theme.surfaceHighlight : Color.clear))
             }
             .buttonStyle(.plain)
         }
-        .padding(.leading, 14)
-        .padding(.trailing, 8)
-        .frame(width: 196, height: 40)
+        .padding(.leading, 12)
+        .padding(.trailing, 6)
+        .frame(width: 188, height: 34 * Theme.density)
         .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(selected ? Theme.surfaceRaised : Theme.surface.opacity(0.5))
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(selected ? Theme.surfaceRaised : Color.clear)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .strokeBorder(selected ? Theme.strokeStrong : Theme.stroke)
         )
-        .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(alignment: .top) {
+            if selected { Rectangle().fill(Theme.accent).frame(height: 1).padding(.horizontal, 8) }
+        }
+        .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         .onTapGesture(perform: onSelect)
     }
 }
@@ -424,7 +431,7 @@ private struct PadToolbar: View {
         VStack(spacing: 0) {
             HStack(spacing: 4) {
                 ToolbarIconButton(systemName: "sidebar.left", iconSize: 18) {
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { sidebarVisible.toggle() }
+                    withAnimation(.easeOut(duration: 0.2)) { sidebarVisible.toggle() }
                 }
                 ToolbarIconButton(systemName: "arrow.left", enabled: tab.canGoBack || (tab.showingHome && tab.url != nil)) {
                     tab.goBack()
@@ -453,9 +460,9 @@ private struct PadToolbar: View {
                             .tint(Theme.accent)
                     }
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .animation(.spring(response: 0.3, dampingFraction: 0.8), value: tab.detectedMedia.isEmpty)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .animation(.easeOut(duration: 0.2), value: tab.detectedMedia.isEmpty)
             LoadingBar(progress: tab.progress, isLoading: tab.isLoading)
         }
         .background(Theme.background)

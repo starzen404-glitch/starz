@@ -45,14 +45,14 @@ struct AddressField: View {
     private var hasPage: Bool { !tab.showingHome && tab.url != nil }
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             Image(systemName: leadingIcon)
-                .font(.system(size: 14, weight: .semibold))
+                .font(.system(size: 12, weight: .regular))
                 .foregroundStyle(leadingColor)
                 .frame(width: 18)
 
             TextField("", text: $text, prompt: Text(placeholder).foregroundColor(Theme.textTertiary))
-                .font(.starz(16, .medium))
+                .font(.starz(14, .regular))
                 .foregroundStyle(Theme.textPrimary)
                 .focused($focused)
                 .textInputAutocapitalization(.never)
@@ -69,10 +69,22 @@ struct AddressField: View {
                 }
                 .buttonStyle(.plain)
             } else if !focused {
+                if hasPage && tab.blockedCount > 0 {
+                    HStack(spacing: 3) {
+                        Image(systemName: "shield.lefthalf.filled")
+                            .font(.system(size: 11, weight: .regular))
+                        Text("\(tab.blockedCount)")
+                            .font(.starzMono(11))
+                            .monospacedDigit()
+                    }
+                    .foregroundStyle(Theme.accent)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("\(tab.blockedCount) blocked on this page")
+                }
                 if showsBookmark && hasPage {
                     Button(action: toggleBookmark) {
                         Image(systemName: store.isBookmarked(tab.url) ? "star.fill" : "star")
-                            .font(.system(size: 17, weight: .regular))
+                            .font(.system(size: 14, weight: .regular))
                             .foregroundStyle(store.isBookmarked(tab.url) ? Theme.accent : Theme.textSecondary)
                             .contentTransition(.symbolEffect(.replace))
                     }
@@ -83,22 +95,23 @@ struct AddressField: View {
                         tab.isLoading ? tab.stop() : tab.reload()
                     } label: {
                         Image(systemName: tab.isLoading ? "xmark" : "arrow.clockwise")
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(.system(size: 13, weight: .regular))
                             .foregroundStyle(Theme.textSecondary)
-                            .frame(width: 28, height: 28)
+                            .frame(width: 24, height: 24)
                             .contentTransition(.symbolEffect(.replace))
                     }
                     .buttonStyle(.plain)
                 }
             }
         }
-        .padding(.horizontal, 16)
-        .frame(height: height)
-        .background(Capsule().fill(Theme.surface))
+        .padding(.horizontal, 12)
+        .frame(height: height * 0.82 * Theme.density)
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.surface))
         .overlay(
-            Capsule().strokeBorder(focused ? Theme.accent.opacity(0.65) : Theme.strokeStrong, lineWidth: 1)
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(focused ? Theme.accent.opacity(0.6) : Theme.stroke, lineWidth: 1)
         )
-        .animation(.easeOut(duration: 0.2), value: focused)
+        .animation(.easeOut(duration: 0.15), value: focused)
         .onAppear { text = displayText }
         .onChange(of: focused) { _, isFocused in
             if isFocused {
@@ -164,16 +177,15 @@ struct MediaFoundButton: View {
             Button { router.present(.media) } label: {
                 ZStack(alignment: .topTrailing) {
                     Image(systemName: "arrow.down.circle")
-                        .font(.system(size: 20, weight: .regular))
+                        .font(.system(size: 17, weight: .regular))
                         .foregroundStyle(Theme.accent)
-                        .frame(width: 40, height: 40)
+                        .frame(width: 36 * Theme.density, height: 36 * Theme.density)
                     CountBadge(count: tab.detectedMedia.count)
-                        .scaleEffect(0.8)
-                        .offset(x: 6, y: -2)
+                        .offset(x: 4, y: 0)
                 }
             }
             .buttonStyle(PressableButtonStyle())
-            .transition(.scale.combined(with: .opacity))
+            .transition(.opacity)
         }
     }
 }

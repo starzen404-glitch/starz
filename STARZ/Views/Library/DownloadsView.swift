@@ -12,38 +12,36 @@ struct DownloadsView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
+            VStack(alignment: .leading, spacing: 16) {
                 StorageCard()
 
                 if downloads.items.isEmpty {
                     EmptyStateView(icon: "arrow.down.circle",
-                                   title: "No Downloads",
+                                   title: "No downloads",
                                    message: "Files and media you download are saved on this device and appear in the Files app under STARZ › Downloads.")
                         .padding(.top, 20)
                 }
 
                 if !downloads.activeItems.isEmpty {
-                    sectionHeader("In Progress")
-                    VStack(spacing: 10) {
+                    sectionHeader("In progress", downloads.activeItems.count)
+                    VStack(spacing: 8) {
                         ForEach(downloads.activeItems) { item in
                             DownloadRow(item: item, onOpen: { previewURL = item.fileURL })
-                                .transition(.asymmetric(insertion: .move(edge: .top).combined(with: .opacity),
-                                                        removal: .opacity))
+                                .transition(.opacity)
                         }
                     }
                 }
 
                 if !downloads.finishedItems.isEmpty {
                     HStack {
-                        sectionHeader("Recent")
+                        sectionHeader("Recent", downloads.finishedItems.count)
                         Spacer()
-                        Button("Clear List") {
-                            withAnimation { downloads.clearFinished() }
-                        }
-                        .font(.starz(14, .medium))
-                        .foregroundStyle(Theme.accent)
+                        Button {
+                            withAnimation(.easeOut(duration: 0.2)) { downloads.clearFinished() }
+                        } label: { ConsoleLabel(text: "Clear list", color: Theme.accent) }
+                        .buttonStyle(.plain)
                     }
-                    VStack(spacing: 10) {
+                    VStack(spacing: 8) {
                         ForEach(downloads.finishedItems) { item in
                             DownloadRow(item: item, onOpen: { previewURL = item.fileURL })
                                 .transition(.opacity)
@@ -54,8 +52,8 @@ struct DownloadsView: View {
             .padding(16)
             .frame(maxWidth: 760)
             .frame(maxWidth: .infinity)
-            .animation(.spring(response: 0.4, dampingFraction: 0.85), value: downloads.items.map(\.id))
-            .animation(.spring(response: 0.4, dampingFraction: 0.85), value: downloads.items.map(\.state))
+            .animation(.easeOut(duration: 0.2), value: downloads.items.map(\.id))
+            .animation(.easeOut(duration: 0.2), value: downloads.items.map(\.state))
         }
         .background(Theme.background.ignoresSafeArea())
         .quickLookPreview($previewURL)
@@ -87,10 +85,11 @@ struct DownloadsView: View {
         }
     }
 
-    private func sectionHeader(_ title: String) -> some View {
-        Text(title)
-            .font(.starz(17, .semibold))
-            .foregroundStyle(Theme.textPrimary)
+    private func sectionHeader(_ title: String, _ count: Int) -> some View {
+        HStack(spacing: 8) {
+            ConsoleLabel(text: title)
+            BracketCount(count: count, color: Theme.textTertiary, size: 11)
+        }
     }
 }
 
@@ -98,15 +97,14 @@ private struct StorageCard: View {
     @EnvironmentObject private var downloads: DownloadManager
 
     var body: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 12) {
             Image(systemName: "internaldrive")
-                .font(.system(size: 20))
-                .foregroundStyle(Theme.accent)
-                .frame(width: 44, height: 44)
-                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.accent.opacity(0.13)))
-            VStack(alignment: .leading, spacing: 3) {
+                .font(.system(size: 16, weight: .light))
+                .foregroundStyle(Theme.textSecondary)
+                .frame(width: 20)
+            VStack(alignment: .leading, spacing: 2) {
                 Text("Saved on this device")
-                    .font(.starz(15, .semibold))
+                    .font(.starz(14, .semibold))
                     .foregroundStyle(Theme.textPrimary)
                 Text("\(ByteFormat.string(downloads.storageUsed)) in Files › On My \(UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone") › STARZ")
                     .font(.starz(12, .regular))
@@ -115,17 +113,15 @@ private struct StorageCard: View {
             }
             Spacer()
             Button { Presenter.openDownloadsInFiles() } label: {
-                Text("Open")
-                    .font(.starz(14, .semibold))
-                    .foregroundStyle(Theme.onAccent)
-                    .padding(.horizontal, 16)
-                    .frame(height: 32)
-                    .background(Capsule().fill(Theme.accentGradient))
+                ConsoleLabel(text: "Files", color: Theme.accent)
+                    .padding(.horizontal, 12)
+                    .frame(height: 30 * Theme.density)
+                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Theme.strokeStrong))
             }
             .buttonStyle(PressableButtonStyle())
         }
-        .padding(14)
-        .starzCard(radius: 18)
+        .padding(12)
+        .starzCard(radius: 12)
     }
 }
 
@@ -135,11 +131,11 @@ struct DownloadRow: View {
     @EnvironmentObject private var downloads: DownloadManager
 
     var body: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 12) {
             FileBadge(item: item)
-            VStack(alignment: .leading, spacing: 7) {
+            VStack(alignment: .leading, spacing: 6) {
                 Text(item.filename)
-                    .font(.starz(15, .semibold))
+                    .font(.starz(14, .semibold))
                     .foregroundStyle(Theme.textPrimary)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -149,7 +145,7 @@ struct DownloadRow: View {
                                         paused: item.state == .paused)
                 }
                 Text(statusText)
-                    .font(.starz(12, .medium))
+                    .font(.starzMono(11))
                     .foregroundStyle(statusColor)
                     .monospacedDigit()
                     .lineLimit(1)
@@ -158,9 +154,9 @@ struct DownloadRow: View {
             Spacer(minLength: 4)
             controls
         }
-        .padding(14)
-        .starzCard(radius: 18)
-        .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .padding(12)
+        .starzCard(radius: 12)
+        .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .onTapGesture {
             if item.state == .completed { onOpen() }
         }
@@ -218,10 +214,10 @@ struct DownloadRow: View {
                 } label: { Label("Delete File", systemImage: "trash") }
             } label: {
                 Image(systemName: "ellipsis")
-                    .font(.system(size: 15, weight: .bold))
+                    .font(.system(size: 14, weight: .regular))
                     .foregroundStyle(Theme.textSecondary)
-                    .frame(width: 36, height: 36)
-                    .background(Circle().fill(Theme.surfaceRaised))
+                    .frame(width: 32 * Theme.density, height: 32 * Theme.density)
+                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Theme.stroke))
             }
         }
     }
@@ -269,36 +265,24 @@ struct DownloadRow: View {
     }
 }
 
-/// File-type tile with an animated progress ring and a completion check.
+/// File-type tile with a progress ring while downloading.
 private struct FileBadge: View {
     let item: DownloadItem
 
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 13, style: .continuous)
-                .fill(Theme.accent.opacity(item.state == .completed ? 0.16 : 0.1))
-                .frame(width: 48, height: 48)
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(Theme.stroke)
+                .frame(width: 40, height: 40)
             if item.state == .downloading || item.state == .paused {
-                ProgressRing(progress: item.totalBytes > 0 ? item.fraction : 0.15, lineWidth: 2.5)
-                    .frame(width: 40, height: 40)
-                    .rotationEffect(.degrees(item.totalBytes > 0 ? 0 : 360))
+                ProgressRing(progress: item.totalBytes > 0 ? item.fraction : 0.15, lineWidth: 1.5)
+                    .frame(width: 32, height: 32)
             }
             Image(systemName: item.kind.icon)
-                .font(.system(size: 17, weight: .regular))
-                .foregroundStyle(item.state == .failed ? Theme.danger : Theme.accent)
+                .font(.system(size: 14, weight: .light))
+                .foregroundStyle(item.state == .failed ? Theme.danger
+                                 : item.state == .completed ? Theme.success : Theme.accent)
         }
-        .overlay(alignment: .bottomTrailing) {
-            if item.state == .completed {
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 17))
-                    .symbolRenderingMode(.palette)
-                    .foregroundStyle(Theme.onAccent, Theme.success)
-                    .background(Circle().fill(Theme.surface).padding(1))
-                    .offset(x: 5, y: 5)
-                    .transition(.scale(scale: 0.3).combined(with: .opacity))
-            }
-        }
-        .animation(.spring(response: 0.45, dampingFraction: 0.6), value: item.state)
     }
 }
 
@@ -310,16 +294,13 @@ private struct RoundControl: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: icon)
-                .font(.system(size: 13, weight: .bold))
+                .font(.system(size: 12, weight: .regular))
                 .foregroundStyle(prominent ? Theme.onAccent : Theme.textSecondary)
-                .frame(width: 36, height: 36)
-                .background {
-                    if prominent {
-                        Circle().fill(Theme.accentGradient)
-                    } else {
-                        Circle().fill(Theme.surfaceRaised)
-                    }
-                }
+                .frame(width: 32 * Theme.density, height: 32 * Theme.density)
+                .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(prominent ? Theme.accent : Color.clear))
+                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(prominent ? Color.clear : Theme.stroke))
         }
         .buttonStyle(PressableButtonStyle())
     }

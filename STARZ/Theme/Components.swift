@@ -25,29 +25,16 @@ struct StarShape: Shape {
     }
 }
 
+/// The STARZ mark: a flat four-point star in the accent colour.
 struct StarLogo: View {
     var size: CGFloat = 40
-    var animated: Bool = true
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var glow = false
+    var animated: Bool = false // kept for call sites; the mark no longer animates
 
     var body: some View {
-        ZStack {
-            StarShape()
-                .fill(Theme.accent.opacity(0.45))
-                .frame(width: size, height: size)
-                .blur(radius: size * 0.25)
-                .opacity(glow ? 0.95 : 0.35)
-            StarShape()
-                .fill(Theme.accentGradient)
-                .frame(width: size, height: size)
-                .scaleEffect(glow ? 1.0 : 0.93)
-        }
-        .frame(width: size * 1.2, height: size * 1.2)
-        .onAppear {
-            guard animated, !reduceMotion else { glow = true; return }
-            withAnimation(.easeInOut(duration: 2.6).repeatForever(autoreverses: true)) { glow = true }
-        }
+        StarShape()
+            .fill(Theme.accent)
+            .frame(width: size, height: size)
+            .accessibilityHidden(true)
     }
 }
 
@@ -60,27 +47,26 @@ struct BrandMark: View {
     var body: some View {
         switch style {
         case .stacked:
-            VStack(spacing: 4 * scale) {
-                StarLogo(size: 40 * scale)
-                    .padding(.bottom, 2 * scale)
+            VStack(spacing: 8 * scale) {
+                StarLogo(size: 28 * scale)
                 Text("STARZ")
-                    .font(.system(size: 36 * scale, weight: .semibold))
-                    .tracking(2.6 * scale)
+                    .font(.starz(26 * scale, .semibold))
+                    .tracking(4 * scale)
                     .foregroundStyle(Theme.textPrimary)
                 Text(subtitle)
-                    .font(.starz(15 * scale, .regular))
+                    .font(.starz(13 * scale, .regular))
                     .foregroundStyle(Theme.textSecondary)
             }
         case .inline:
             HStack(spacing: 10) {
-                StarLogo(size: 30, animated: false)
-                VStack(alignment: .leading, spacing: 1) {
+                StarLogo(size: 20)
+                VStack(alignment: .leading, spacing: 2) {
                     Text("STARZ")
-                        .font(.system(size: 24, weight: .semibold))
-                        .tracking(2)
+                        .font(.starz(17, .semibold))
+                        .tracking(3)
                         .foregroundStyle(Theme.textPrimary)
                     Text(subtitle)
-                        .font(.starz(13, .regular))
+                        .font(.starz(12, .regular))
                         .foregroundStyle(Theme.textSecondary)
                 }
             }
@@ -88,50 +74,87 @@ struct BrandMark: View {
     }
 }
 
+// MARK: - Console text
+
+/// Small uppercase label used for section heads and buttons, e.g. "COLLECTIONS".
+struct ConsoleLabel: View {
+    let text: String
+    var color: Color = Theme.textSecondary
+    var size: CGFloat = 11
+
+    var body: some View {
+        Text(text.uppercased())
+            .font(.starz(size, .semibold))
+            .tracking(1.2)
+            .foregroundStyle(color)
+            .lineLimit(1)
+    }
+}
+
+/// The STARZ signature: counts in brackets, e.g. "[ 05 ]".
+struct BracketCount: View {
+    let count: Int
+    var color: Color = Theme.textSecondary
+    var size: CGFloat = 12
+
+    var body: some View {
+        Text("[ \(count < 10 ? "0" : "")\(count) ]")
+            .font(.starzMono(size))
+            .foregroundStyle(color)
+            .monospacedDigit()
+    }
+}
+
 // MARK: - Button styles
 
+/// The one lit control on a screen: solid accent, dark text.
 struct PrimaryPillButtonStyle: ButtonStyle {
-    var height: CGFloat = 52
+    var height: CGFloat = 44
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.starz(16, .semibold))
+            .font(.starz(13, .semibold))
+            .tracking(1.2)
+            .textCase(.uppercase)
             .foregroundStyle(Theme.onAccent)
-            .frame(maxWidth: .infinity, minHeight: height)
-            .background(Capsule().fill(Theme.accentGradient))
-            .overlay(Capsule().strokeBorder(Color.white.opacity(0.18), lineWidth: 0.5))
-            .shadow(color: Theme.accent.opacity(configuration.isPressed ? 0.08 : 0.22), radius: 16, y: 6)
-            .scaleEffect(configuration.isPressed ? 0.975 : 1)
-            .animation(.spring(response: 0.25, dampingFraction: 0.7), value: configuration.isPressed)
+            .frame(maxWidth: .infinity, minHeight: height * Theme.density)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(Theme.accent.opacity(configuration.isPressed ? 0.82 : 1)))
+            .scaleEffect(configuration.isPressed ? 0.98 : 1)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }
 }
 
+/// Outlined companion to the primary button.
 struct SecondaryPillButtonStyle: ButtonStyle {
-    var height: CGFloat = 52
+    var height: CGFloat = 44
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.starz(16, .medium))
+            .font(.starz(13, .semibold))
+            .tracking(1.2)
+            .textCase(.uppercase)
             .foregroundStyle(Theme.textPrimary)
-            .frame(maxWidth: .infinity, minHeight: height)
-            .background(Capsule().fill(configuration.isPressed ? Theme.surfaceRaised : Theme.surface))
-            .overlay(Capsule().strokeBorder(Theme.strokeStrong, lineWidth: 1))
+            .frame(maxWidth: .infinity, minHeight: height * Theme.density)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(configuration.isPressed ? Theme.surfaceHighlight : Theme.surface))
+            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Theme.strokeStrong, lineWidth: 1))
             .scaleEffect(configuration.isPressed ? 0.98 : 1)
-            .animation(.spring(response: 0.25, dampingFraction: 0.7), value: configuration.isPressed)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }
 }
 
-/// Subtle press feedback for cards and tiles.
+/// Press feedback for cards and tiles.
 struct PressableButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? 0.95 : 1)
-            .opacity(configuration.isPressed ? 0.85 : 1)
-            .animation(.spring(response: 0.22, dampingFraction: 0.7), value: configuration.isPressed)
+            .scaleEffect(configuration.isPressed ? 0.98 : 1)
+            .opacity(configuration.isPressed ? 0.8 : 1)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }
 }
 
-/// Round icon button used in toolbars.
+/// Square icon button used in toolbars.
 struct ToolbarIconButton: View {
     let systemName: String
     var enabled: Bool = true
@@ -143,9 +166,9 @@ struct ToolbarIconButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: systemName)
-                .font(.system(size: iconSize, weight: .regular))
+                .font(.system(size: iconSize * 0.9 * Theme.density, weight: .regular))
                 .foregroundStyle(enabled ? iconColor : Theme.textTertiary.opacity(0.6))
-                .frame(width: size, height: size)
+                .frame(width: size * Theme.density, height: size * Theme.density)
                 .contentShape(Rectangle())
         }
         .buttonStyle(ToolbarIconStyle())
@@ -156,16 +179,16 @@ struct ToolbarIconButton: View {
 struct ToolbarIconStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .background(Circle().fill(configuration.isPressed ? Theme.surfaceHighlight : Color.clear))
-            .scaleEffect(configuration.isPressed ? 0.92 : 1)
-            .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(configuration.isPressed ? Theme.surfaceHighlight : Color.clear))
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }
 }
 
 // MARK: - Cards
 
 struct CardBackground: ViewModifier {
-    var radius: CGFloat = 16
+    var radius: CGFloat = 12
     var fill: Color = Theme.surface
 
     func body(content: Content) -> some View {
@@ -176,16 +199,20 @@ struct CardBackground: ViewModifier {
 }
 
 extension View {
-    func starzCard(radius: CGFloat = 16, fill: Color = Theme.surface) -> some View {
-        modifier(CardBackground(radius: radius, fill: fill))
+    /// Panels use small radii: controls 8, cards 12.
+    func starzCard(radius: CGFloat = 12, fill: Color = Theme.surface) -> some View {
+        modifier(CardBackground(radius: min(radius, 12), fill: fill))
     }
 
-    /// Dark grouped list styling consistent with the rest of the app.
+    /// Grouped list styling consistent with the rest of the app.
     func starzList() -> some View {
         self
             .scrollContentBackground(.hidden)
             .background(Theme.background.ignoresSafeArea())
             .listRowSeparatorTint(Theme.stroke)
+            .listSectionSpacing(16)
+            .environment(\.defaultMinListRowHeight, 40 * Theme.density)
+            .font(.starz(15, .regular))
     }
 }
 
@@ -199,18 +226,16 @@ struct SectionTitle: View {
         HStack(spacing: 8) {
             if let icon {
                 Image(systemName: icon)
-                    .font(.system(size: 16, weight: .medium))
-                    .foregroundStyle(Theme.textSecondary)
+                    .font(.system(size: 12, weight: .regular))
+                    .foregroundStyle(Theme.textTertiary)
             }
-            Text(title)
-                .font(.starz(18, .semibold))
-                .foregroundStyle(Theme.textPrimary)
+            ConsoleLabel(text: title)
             Spacer()
             if let actionTitle, let action {
-                Button(actionTitle, action: action)
-                    .font(.starz(15, .medium))
-                    .foregroundStyle(Theme.accent)
-                    .buttonStyle(.plain)
+                Button(action: action) {
+                    ConsoleLabel(text: actionTitle, color: Theme.accent)
+                }
+                .buttonStyle(.plain)
             }
         }
     }
@@ -223,19 +248,17 @@ struct EmptyStateView: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            ZStack {
-                Circle().fill(Theme.surface).frame(width: 76, height: 76)
-                    .overlay(Circle().strokeBorder(Theme.stroke))
-                Image(systemName: icon)
-                    .font(.system(size: 28, weight: .regular))
-                    .foregroundStyle(Theme.accent)
-            }
+            Image(systemName: icon)
+                .font(.system(size: 24, weight: .light))
+                .foregroundStyle(Theme.textTertiary)
+                .frame(width: 56, height: 56)
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.stroke))
             Text(title)
-                .font(.starz(17, .semibold))
+                .font(.starz(15, .semibold))
                 .foregroundStyle(Theme.textPrimary)
             if !message.isEmpty {
                 Text(message)
-                    .font(.starz(14, .regular))
+                    .font(.starz(13, .regular))
                     .foregroundStyle(Theme.textSecondary)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: 320)
@@ -246,27 +269,26 @@ struct EmptyStateView: View {
     }
 }
 
-/// Settings-style row label with a tinted icon tile.
+/// Settings-style row label: a line icon in one column, then the title.
 struct SettingsRowLabel: View {
     let icon: String
     let title: String
     var value: String? = nil
-    var iconTint: Color = Theme.accent
+    var iconTint: Color = Theme.textSecondary
 
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: icon)
-                .font(.system(size: 14, weight: .semibold))
+                .font(.system(size: 14, weight: .regular))
                 .foregroundStyle(iconTint)
-                .frame(width: 30, height: 30)
-                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(iconTint.opacity(0.14)))
+                .frame(width: 20)
             Text(title)
-                .font(.starz(16, .medium))
+                .font(.starz(15, .medium))
                 .foregroundStyle(Theme.textPrimary)
             if let value {
                 Spacer()
                 Text(value)
-                    .font(.starz(15, .regular))
+                    .font(.starz(14, .regular))
                     .foregroundStyle(Theme.textSecondary)
             }
         }
@@ -275,40 +297,26 @@ struct SettingsRowLabel: View {
 
 // MARK: - Progress
 
-/// Thin page-loading bar with a travelling highlight.
+/// Thin page-loading bar.
 struct LoadingBar: View {
     var progress: Double
     var isLoading: Bool
-    @State private var sweep = false
 
     var body: some View {
         GeometryReader { geo in
-            Capsule()
-                .fill(Theme.progressGradient)
-                .frame(width: max(10, geo.size.width * CGFloat(min(max(progress, 0.05), 1))))
-                .overlay {
-                    GeometryReader { bar in
-                        LinearGradient(colors: [.clear, .white.opacity(0.6), .clear],
-                                       startPoint: .leading, endPoint: .trailing)
-                            .frame(width: 70)
-                            .offset(x: sweep ? bar.size.width : -70)
-                    }
-                }
-                .clipShape(Capsule())
-                .shadow(color: Theme.accent.opacity(0.6), radius: 4)
-                .animation(.easeOut(duration: 0.3), value: progress)
+            Rectangle()
+                .fill(Theme.accent)
+                .frame(width: max(8, geo.size.width * CGFloat(min(max(progress, 0.05), 1))))
+                .animation(.easeOut(duration: 0.25), value: progress)
         }
-        .frame(height: 2.5)
+        .frame(height: 2)
         .opacity(isLoading ? 1 : 0)
-        .animation(.easeInOut(duration: 0.35), value: isLoading)
-        .onAppear {
-            withAnimation(.linear(duration: 1.2).repeatForever(autoreverses: false)) { sweep = true }
-        }
+        .animation(.easeOut(duration: 0.25), value: isLoading)
         .allowsHitTesting(false)
     }
 }
 
-/// Rounded progress bar used for downloads. Shows an indeterminate sweep when size is unknown.
+/// Download progress. When the size is unknown it shows a short segment moving across.
 struct DownloadProgressBar: View {
     var progress: Double
     var indeterminate: Bool
@@ -318,34 +326,24 @@ struct DownloadProgressBar: View {
     var body: some View {
         GeometryReader { geo in
             ZStack(alignment: .leading) {
-                Capsule().fill(Theme.surfaceHighlight)
+                Rectangle().fill(Theme.surfaceHighlight)
                 if indeterminate && !paused {
-                    Capsule()
-                        .fill(Theme.progressGradient)
-                        .frame(width: geo.size.width * 0.3)
-                        .offset(x: phase * geo.size.width * 1.3 - geo.size.width * 0.3)
+                    Rectangle()
+                        .fill(Theme.accent)
+                        .frame(width: geo.size.width * 0.25)
+                        .offset(x: phase * geo.size.width * 1.25 - geo.size.width * 0.25)
                 } else {
-                    Capsule()
-                        .fill(paused ? AnyShapeStyle(Theme.textTertiary) : AnyShapeStyle(Theme.progressGradient))
-                        .frame(width: max(6, geo.size.width * CGFloat(progress)))
-                        .overlay {
-                            if !paused {
-                                GeometryReader { bar in
-                                    LinearGradient(colors: [.clear, .white.opacity(0.55), .clear],
-                                                   startPoint: .leading, endPoint: .trailing)
-                                        .frame(width: 40)
-                                        .offset(x: phase * (bar.size.width + 40) - 40)
-                                }
-                            }
-                        }
-                        .clipShape(Capsule())
-                        .animation(.easeOut(duration: 0.35), value: progress)
+                    Rectangle()
+                        .fill(paused ? Theme.textTertiary : Theme.accent)
+                        .frame(width: max(3, geo.size.width * CGFloat(progress)))
+                        .animation(.easeOut(duration: 0.3), value: progress)
                 }
             }
         }
-        .frame(height: 6)
-        .clipShape(Capsule())
+        .frame(height: 3)
+        .clipShape(RoundedRectangle(cornerRadius: 1.5))
         .onAppear {
+            // The moving segment shows activity whose length isn't known.
             withAnimation(.linear(duration: 1.4).repeatForever(autoreverses: false)) { phase = 1 }
         }
     }
@@ -354,37 +352,36 @@ struct DownloadProgressBar: View {
 /// Circular progress ring.
 struct ProgressRing: View {
     var progress: Double
-    var lineWidth: CGFloat = 3
-    @State private var spin = false
+    var lineWidth: CGFloat = 2
 
     var body: some View {
         ZStack {
             Circle().stroke(Theme.surfaceHighlight, lineWidth: lineWidth)
             Circle()
                 .trim(from: 0, to: CGFloat(max(progress, 0.04)))
-                .stroke(Theme.accentGradient, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                .stroke(Theme.accent, style: StrokeStyle(lineWidth: lineWidth, lineCap: .butt))
                 .rotationEffect(.degrees(-90))
-                .animation(.easeOut(duration: 0.35), value: progress)
+                .animation(.easeOut(duration: 0.3), value: progress)
         }
     }
 }
 
-/// Tab-count glyph: rounded square with the number of open tabs.
+/// Tab-count glyph: a square with the number of open tabs.
 struct TabCountIcon: View {
     let count: Int
     var color: Color = Theme.textPrimary
 
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .strokeBorder(color, lineWidth: 1.7)
-                .frame(width: 23, height: 23)
-            Text(count > 99 ? "∞" : "\(count)")
-                .font(.system(size: 11, weight: .bold))
+            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                .strokeBorder(color, lineWidth: 1.2)
+                .frame(width: 21 * Theme.density, height: 21 * Theme.density)
+            Text(count > 99 ? "99+" : "\(count)")
+                .font(.starzMono(count > 99 ? 8 : 11))
                 .foregroundStyle(color)
                 .monospacedDigit()
         }
-        .frame(width: 40, height: 40)
+        .frame(width: 40 * Theme.density, height: 40 * Theme.density)
         .contentShape(Rectangle())
     }
 }
@@ -393,12 +390,12 @@ struct CountBadge: View {
     let count: Int
     var body: some View {
         Text("\(count)")
-            .font(.system(size: 11, weight: .bold))
+            .font(.starzMono(10))
             .foregroundStyle(Theme.onAccent)
             .monospacedDigit()
-            .padding(.horizontal, 6)
-            .frame(minWidth: 20, minHeight: 20)
-            .background(Capsule().fill(Theme.accent))
+            .padding(.horizontal, 4)
+            .frame(minWidth: 16, minHeight: 16)
+            .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Theme.accent))
     }
 }
 
@@ -412,54 +409,26 @@ struct ToastOverlay: View {
         VStack {
             Spacer()
             if let toast = tabs.toast {
-                HStack(spacing: 10) {
+                HStack(spacing: 8) {
                     Image(systemName: toast.icon)
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.system(size: 13, weight: .regular))
                         .foregroundStyle(Theme.accent)
                     Text(toast.message)
-                        .font(.starz(14, .semibold))
+                        .font(.starz(13, .medium))
                         .foregroundStyle(Theme.textPrimary)
                         .lineLimit(2)
                 }
-                .padding(.horizontal, 18)
-                .padding(.vertical, 12)
-                .background(Capsule().fill(Theme.surfaceRaised))
-                .overlay(Capsule().strokeBorder(Theme.strokeStrong))
-                .shadow(color: .black.opacity(0.4), radius: 18, y: 8)
-                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.surfaceRaised))
+                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Theme.strokeStrong))
+                .transition(.opacity.combined(with: .offset(y: 6)))
                 .id(toast.id)
             }
         }
         .padding(.bottom, bottomPadding)
         .padding(.horizontal, 24)
-        .animation(.spring(response: 0.4, dampingFraction: 0.8), value: tabs.toast)
-        .allowsHitTesting(false)
-    }
-}
-
-// MARK: - Background
-
-/// Soft pink wave lines behind the large homepage header.
-struct WaveLines: View {
-    var body: some View {
-        Canvas { ctx, size in
-            for i in 0..<6 {
-                let f = CGFloat(i)
-                var p = Path()
-                p.move(to: CGPoint(x: -20, y: size.height * 0.42 + f * 5))
-                p.addCurve(
-                    to: CGPoint(x: size.width + 20, y: size.height * 0.08 + f * 7),
-                    control1: CGPoint(x: size.width * 0.32, y: size.height * 1.05 + f * 4),
-                    control2: CGPoint(x: size.width * 0.62, y: size.height * 0.2 - f * 3))
-                let opacity = 0.32 - Double(i) * 0.045
-                ctx.stroke(p,
-                           with: .linearGradient(
-                            Gradient(colors: [.clear, Theme.accent.opacity(opacity), Theme.accentLight.opacity(opacity), .clear]),
-                            startPoint: CGPoint(x: 0, y: 0),
-                            endPoint: CGPoint(x: size.width, y: 0)),
-                           lineWidth: i == 0 ? 1.4 : 0.8)
-            }
-        }
+        .animation(.easeOut(duration: 0.2), value: tabs.toast)
         .allowsHitTesting(false)
     }
 }

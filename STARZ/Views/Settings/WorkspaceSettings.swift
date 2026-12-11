@@ -21,7 +21,7 @@ struct WorkspacesSettingsView: View {
             } header: {
                 Text("Open All Websites")
             } footer: {
-                Text("Replace closes your current tabs before opening the workspace. Show First Website switches to the first tab instead of the last. Load Tabs When Opened saves battery and memory by loading background tabs only when you switch to them.")
+                Text("Replace closes your current tabs before opening the collection. Show First Website switches to the first tab instead of the last. Load Tabs When Opened saves battery and memory by loading background tabs only when you switch to them.")
             }
             .listRowBackground(Theme.surface)
 
@@ -46,12 +46,7 @@ struct WorkspacesSettingsView: View {
                             }
                             Spacer()
                             if ws.id == store.activeWorkspace.id {
-                                Text("Active")
-                                    .font(.starz(12, .semibold))
-                                    .foregroundStyle(Theme.onAccent)
-                                    .padding(.horizontal, 8)
-                                    .frame(height: 22)
-                                    .background(Capsule().fill(Theme.accent))
+                                ConsoleLabel(text: "Active", color: Theme.accent, size: 10)
                             }
                         }
                     }
@@ -64,24 +59,24 @@ struct WorkspacesSettingsView: View {
                     newName = ""
                     showNew = true
                 } label: {
-                    Label("New Workspace", systemImage: "plus")
+                    Label("New Collection", systemImage: "plus")
                         .font(.starz(16, .medium))
                         .foregroundStyle(Theme.accent)
                 }
             } header: {
-                Text("Workspaces")
+                Text("Collections")
             } footer: {
-                Text("Each workspace is its own set of websites. Pick the active one from the homepage, then tap Open All Websites.")
+                Text("Each collection is its own set of websites. Pick the active one from the homepage, then tap Open All Websites.")
             }
             .listRowBackground(Theme.surface)
         }
         .starzList()
-        .navigationTitle("Workspaces")
+        .navigationTitle("Collections")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) { EditButton() }
         }
-        .alert("New Workspace", isPresented: $showNew) {
+        .alert("New Collection", isPresented: $showNew) {
             TextField("Name", text: $newName)
             Button("Create") { _ = store.addWorkspace(name: newName) }
             Button("Cancel", role: .cancel) {}
@@ -104,7 +99,7 @@ struct WorkspaceDetailView: View {
         if let workspace = store.workspace(workspaceID) {
             content(workspace)
         } else {
-            EmptyStateView(icon: "square.stack.3d.up", title: "Workspace Deleted")
+            EmptyStateView(icon: "square.stack.3d.up", title: "Collection Deleted")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Theme.background.ignoresSafeArea())
         }
@@ -113,7 +108,7 @@ struct WorkspaceDetailView: View {
     private func content(_ workspace: Workspace) -> some View {
         List {
             Section("Name") {
-                TextField("Workspace name", text: Binding(
+                TextField("Collection name", text: Binding(
                     get: { store.workspace(workspaceID)?.name ?? "" },
                     set: { store.renameWorkspace(workspaceID, to: $0) }))
                     .font(.starz(16, .medium))
@@ -193,8 +188,8 @@ struct WorkspaceDetailView: View {
             Section {
                 Button {
                     store.setActiveWorkspace(workspaceID)
-                    tabs.openAll(workspace)
                     router.showBrowser()
+                    tabs.requestOpenAll(workspace)
                 } label: {
                     Label("Open All Websites Now", systemImage: "square.stack.3d.up")
                 }
@@ -210,14 +205,14 @@ struct WorkspaceDetailView: View {
 
                 if store.workspaces.count > 1 {
                     Button(role: .destructive) { confirmDelete = true } label: {
-                        Label("Delete Workspace", systemImage: "trash")
+                        Label("Delete Collection", systemImage: "trash")
                     }
                 }
             }
             .listRowBackground(Theme.surface)
         }
         .starzList()
-        .navigationTitle(workspace.name.isEmpty ? "Workspace" : workspace.name)
+        .navigationTitle(workspace.name.isEmpty ? "Collection" : workspace.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) { EditButton() }
@@ -229,7 +224,7 @@ struct WorkspaceDetailView: View {
                 .tint(Theme.accent)
         }
         .confirmationDialog("Delete “\(workspace.name)”?", isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button("Delete Workspace", role: .destructive) {
+            Button("Delete Collection", role: .destructive) {
                 store.deleteWorkspace(workspaceID)
                 dismiss()
             }
@@ -273,7 +268,7 @@ struct ShortcutEditorView: View {
                         ShortcutTile(shortcut: Shortcut(title: title.isEmpty ? "Website" : title,
                                                         url: url, icon: icon, includeInOpenAll: include))
                             .frame(width: 96)
-                            .animation(.spring(response: 0.3, dampingFraction: 0.7), value: icon)
+                            .animation(.easeOut(duration: 0.15), value: icon)
                         Spacer()
                     }
                 }
@@ -303,7 +298,7 @@ struct ShortcutEditorView: View {
 
                 Section {
                     Toggle("Include in Open All", isOn: $include)
-                    Picker("Workspace", selection: $targetWorkspace) {
+                    Picker("Collection", selection: $targetWorkspace) {
                         ForEach(store.workspaces) { ws in
                             Text(ws.name).tag(ws.id)
                         }

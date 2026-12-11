@@ -69,7 +69,7 @@ extension Shortcut {
     }
 }
 
-/// A named collection of websites (shown as "Workspace" in the UI).
+/// A named collection of websites (shown as "Collection" in the UI).
 struct Workspace: Identifiable, Codable, Hashable {
     var id: UUID = UUID()
     var name: String
@@ -83,7 +83,7 @@ extension Workspace {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = (try? c.decode(UUID.self, forKey: .id)) ?? UUID()
-        name = (try? c.decode(String.self, forKey: .name)) ?? "Workspace"
+        name = (try? c.decode(String.self, forKey: .name)) ?? "Collection"
         icon = (try? c.decode(String.self, forKey: .icon)) ?? "square.stack.3d.up"
         shortcuts = (try? c.decode([Shortcut].self, forKey: .shortcuts)) ?? []
     }
@@ -209,6 +209,53 @@ extension SitePermission {
 
 // MARK: - Settings
 
+enum ThemeName: String, Codable, CaseIterable, Identifiable {
+    case arctic, matrix, nebula, titanium, crimson, pink
+    var id: String { rawValue }
+    var title: String { rawValue.capitalized }
+}
+
+enum FontStyle: String, Codable, CaseIterable, Identifiable {
+    case futuristic, orbitron, rajdhani, shareTechMono, system, sfMono
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .futuristic: return "Futuristic"
+        case .orbitron: return "Orbitron"
+        case .rajdhani: return "Rajdhani"
+        case .shareTechMono: return "Share Tech Mono"
+        case .system: return "System"
+        case .sfMono: return "SF Mono"
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .futuristic: return "Orbitron titles, Rajdhani text"
+        case .orbitron: return "Wide geometric"
+        case .rajdhani: return "Narrow technical"
+        case .shareTechMono: return "Terminal monospace"
+        case .system: return "San Francisco"
+        case .sfMono: return "San Francisco monospace"
+        }
+    }
+}
+
+enum ControlDensity: String, Codable, CaseIterable, Identifiable {
+    case compact, standard, large
+    var id: String { rawValue }
+    var title: String { rawValue.capitalized }
+    var scale: CGFloat {
+        switch self {
+        case .compact: return 0.86
+        case .standard: return 1
+        case .large: return 1.14
+        }
+    }
+}
+
+
 /// How hard the content blocker works. Each level adds to the one before it.
 enum BlockingLevel: Int, Codable, CaseIterable, Identifiable, Comparable {
     case off, low, balanced, high, extreme
@@ -262,6 +309,14 @@ struct AppSettings: Codable, Equatable {
     /// Websites may only open other apps (YouTube, Google, App Store…) after a tap and a confirmation.
     var blockAppRedirects: Bool = true
 
+    // Appearance
+    var theme: ThemeName = .arctic
+    /// A custom accent (0xRRGGBB); nil uses the theme's own.
+    var accentHex: Int? = nil
+    var fontStyle: FontStyle = .futuristic
+    var fontScale: Double = 1
+    var controlDensity: ControlDensity = .compact
+
     // Downloads
     var mediaDetectionEnabled: Bool = true
     var askBeforeDownloading: Bool = true
@@ -299,8 +354,20 @@ extension AppSettings {
                   (try? legacy.decode(Bool.self, forKey: .trackerBlockingEnabled)) == false {
             blockingLevel = .off // the user had switched both old blockers off
         }
+        theme = value(.theme, d.theme)
+        accentHex = try? c.decode(Int.self, forKey: .accentHex)
+        fontStyle = value(.fontStyle, d.fontStyle)
+        fontScale = value(.fontScale, d.fontScale)
+        controlDensity = value(.controlDensity, d.controlDensity)
         mediaDetectionEnabled = value(.mediaDetectionEnabled, d.mediaDetectionEnabled)
         askBeforeDownloading = value(.askBeforeDownloading, d.askBeforeDownloading)
+    }
+}
+
+extension AppSettings {
+    /// Changes whenever anything that affects how STARZ looks changes.
+    var appearanceKey: String {
+        "\(theme.rawValue)|\(accentHex ?? -1)|\(fontStyle.rawValue)|\(fontScale)|\(controlDensity.rawValue)"
     }
 }
 

@@ -37,6 +37,8 @@ final class TabManager: ObservableObject {
     @Published var toast: Toast? = nil
     /// A download waiting for the user to confirm it.
     @Published var pendingDownload: PendingDownload? = nil
+    /// A collection whose websites wait for the Open All confirmation.
+    @Published var openAllRequest: Workspace? = nil
 
     let store: AppStore
     let downloads: DownloadManager
@@ -265,6 +267,17 @@ final class TabManager: ObservableObject {
 
     // MARK: - Open All Websites
 
+    /// Shows the Open All confirmation for the collection (or says it has nothing selected).
+    func requestOpenAll(_ workspace: Workspace) {
+        if workspace.openAllCount == 0 { openAll(workspace) } else { openAllRequest = workspace }
+    }
+
+    func confirmOpenAll() {
+        guard let workspace = openAllRequest else { return }
+        openAllRequest = nil
+        openAll(workspace)
+    }
+
     /// Opens every website marked "Include in Open All" in the workspace, each in its own tab.
     func openAll(_ workspace: Workspace) {
         let targets: [(URL, String)] = workspace.shortcuts
@@ -315,7 +328,7 @@ final class TabManager: ObservableObject {
         }
         Haptics.success()
         let noun = targets.count == 1 ? "website" : "websites"
-        showToast("Opened \(targets.count) \(noun) from \(workspace.name)", icon: "sparkles")
+        showToast("Opened \(targets.count) \(noun) from \(workspace.name)", icon: "square.stack.3d.up")
         scheduleSessionSave()
     }
 

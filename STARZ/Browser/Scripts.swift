@@ -132,28 +132,29 @@ enum Scripts {
     static func errorPage(title: String, message: String, url: URL?) -> String {
         let safeTitle = escape(title)
         let safeMessage = escape(message)
-        let link = url.map { "<a class=\"btn\" href=\"\(escape($0.absoluteString))\">Try Again</a>" } ?? ""
+        let link = url.map { "<a class=\"btn\" href=\"\(escape($0.absoluteString))\">TRY AGAIN</a>" } ?? ""
         let host = escape(url?.host ?? "")
+        let p = Theme.palette
+        func css(_ hex: UInt32) -> String { String(format: "#%06X", hex) }
         return """
         <!DOCTYPE html>
         <html><head><meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="color-scheme" content="dark">
         <title>\(safeTitle)</title>
         <style>
-          html,body{margin:0;height:100%;background:#131214;color:#F2EDEF;
-            font:-apple-system-body;font-family:-apple-system,system-ui,sans-serif;}
+          html,body{margin:0;height:100%;background:\(css(p.background));color:\(css(p.text));
+            font-family:-apple-system,system-ui,sans-serif;}
           .wrap{min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;
             padding:32px;box-sizing:border-box;text-align:center}
-          .star{width:54px;height:54px;margin-bottom:22px;filter:drop-shadow(0 0 14px rgba(216,144,159,.55))}
-          h1{font-size:22px;font-weight:600;margin:0 0 10px}
-          p{color:#A79FA4;font-size:15px;line-height:1.5;max-width:420px;margin:0 0 6px}
-          .host{color:#6F686D;font-size:13px;margin-bottom:26px}
-          .btn{display:inline-block;background:linear-gradient(135deg,#E7A9B6,#D08696);color:#24161A;
-            text-decoration:none;font-weight:600;font-size:16px;padding:14px 34px;border-radius:999px}
+          .label{font:600 11px ui-monospace,Menlo,monospace;letter-spacing:.12em;color:\(css(p.text3));margin-bottom:16px}
+          h1{font-size:19px;font-weight:600;margin:0 0 8px}
+          p{color:\(css(p.text2));font-size:14px;line-height:1.5;max-width:420px;margin:0 0 4px}
+          .host{color:\(css(p.text3));font:12px ui-monospace,Menlo,monospace;margin-bottom:24px}
+          .btn{display:inline-block;background:\(css(p.accent));color:\(css(p.onAccent));text-decoration:none;
+            font:600 12px ui-monospace,Menlo,monospace;letter-spacing:.1em;padding:12px 28px;border-radius:8px}
         </style></head>
         <body><div class="wrap">
-          <svg class="star" viewBox="0 0 100 100"><path fill="#D8909F"
-            d="M50 0 C53 47 53 47 100 50 C53 53 53 53 50 100 C47 53 47 53 0 50 C47 47 47 47 50 0Z"/></svg>
+          <div class="label">STARZ · CONNECTION</div>
           <h1>\(safeTitle)</h1>
           <p>\(safeMessage)</p>
           <div class="host">\(host)</div>

@@ -24,7 +24,7 @@ private struct PhoneBrowserView: View {
         VStack(spacing: 0) {
             if showsPage {
                 PhoneTopBar(tab: tab)
-                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .transition(.opacity)
             }
             ZStack {
                 WebViewContainer(webView: tab.webView)
@@ -42,7 +42,7 @@ private struct PhoneBrowserView: View {
                 PhoneHomeBar(tab: tab)
             }
         }
-        .animation(.easeInOut(duration: 0.25), value: showsPage)
+        .animation(.easeOut(duration: 0.2), value: showsPage)
         .background(Theme.background.ignoresSafeArea())
         .ignoresSafeArea(.keyboard, edges: .bottom)
     }
@@ -57,10 +57,10 @@ private struct PhoneTopBar: View {
                 AddressField(tab: tab, height: 42, showsReload: true)
                 MediaFoundButton(tab: tab)
             }
-            .padding(.horizontal, 12)
+            .padding(.horizontal, 8)
             .padding(.top, 4)
-            .padding(.bottom, 8)
-            .animation(.spring(response: 0.3, dampingFraction: 0.8), value: tab.detectedMedia.isEmpty)
+            .padding(.bottom, 4)
+            .animation(.easeOut(duration: 0.2), value: tab.detectedMedia.isEmpty)
             LoadingBar(progress: tab.progress, isLoading: tab.isLoading)
         }
         .background(Theme.background)
@@ -75,11 +75,11 @@ private struct PhoneBrowsingBar: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            ToolbarIconButton(systemName: "chevron.backward", enabled: tab.canGoBack, iconSize: 19) { tab.goBack() }
+            ToolbarIconButton(systemName: "chevron.backward", enabled: tab.canGoBack, iconSize: 17) { tab.goBack() }
                 .frame(maxWidth: .infinity)
-            ToolbarIconButton(systemName: "chevron.forward", enabled: tab.canGoForward, iconSize: 19) { tab.goForward() }
+            ToolbarIconButton(systemName: "chevron.forward", enabled: tab.canGoForward, iconSize: 17) { tab.goForward() }
                 .frame(maxWidth: .infinity)
-            ToolbarIconButton(systemName: "house", iconSize: 19) {
+            ToolbarIconButton(systemName: "house", iconSize: 17) {
                 withAnimation(.easeInOut(duration: 0.25)) { tab.goHome() }
             }
             .frame(maxWidth: .infinity)
@@ -89,11 +89,11 @@ private struct PhoneBrowsingBar: View {
             }
             .buttonStyle(ToolbarIconStyle())
             .frame(maxWidth: .infinity)
-            ToolbarIconButton(systemName: "ellipsis", iconSize: 19) { router.present(.menu) }
+            ToolbarIconButton(systemName: "ellipsis", iconSize: 17) { router.present(.menu) }
                 .frame(maxWidth: .infinity)
         }
-        .padding(.horizontal, 6)
-        .frame(height: 50)
+        .padding(.horizontal, 4)
+        .frame(height: 44 * Theme.density)
         .background(Theme.background.ignoresSafeArea(edges: .bottom))
         .overlay(alignment: .top) { Rectangle().fill(Theme.stroke).frame(height: 1) }
     }
@@ -108,7 +108,7 @@ private struct PhoneHomeBar: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            HomeBarItem(icon: "house.fill", title: "Home", selected: true) {}
+            HomeBarItem(icon: "house", title: "Home", selected: true) {}
             HomeBarItem(icon: "square.on.square", title: "Tabs",
                         badge: tabs.tabList(isPrivate: tab.isPrivate).count) { router.showTabs() }
             HomeBarItem(icon: "bookmark", title: "Bookmarks") { router.present(.bookmarks) }
@@ -116,8 +116,8 @@ private struct PhoneHomeBar: View {
                         progress: downloads.overallProgress) { router.present(.downloads) }
             HomeBarItem(icon: "ellipsis", title: "Menu") { router.present(.menu) }
         }
-        .padding(.top, 8)
-        .padding(.bottom, 2)
+        .padding(.top, 6)
+        .padding(.bottom, 0)
         .background(Theme.background.ignoresSafeArea(edges: .bottom))
         .overlay(alignment: .top) { Rectangle().fill(Theme.stroke).frame(height: 1) }
     }
@@ -137,23 +137,20 @@ private struct HomeBarItem: View {
                 ZStack(alignment: .topTrailing) {
                     ZStack {
                         if let progress {
-                            ProgressRing(progress: progress, lineWidth: 2)
-                                .frame(width: 30, height: 30)
+                            ProgressRing(progress: progress, lineWidth: 1.5)
+                                .frame(width: 26, height: 26)
                         }
                         Image(systemName: icon)
-                            .font(.system(size: 20, weight: .regular))
-                            .foregroundStyle(selected ? Theme.accent : Theme.textPrimary)
+                            .font(.system(size: 17 * Theme.density, weight: .light))
+                            .foregroundStyle(selected ? Theme.accent : Theme.textSecondary)
                     }
-                    .frame(width: 34, height: 28)
+                    .frame(width: 32, height: 24)
                     if let badge, badge > 0 {
                         CountBadge(count: badge)
-                            .scaleEffect(0.78)
-                            .offset(x: 9, y: -8)
+                            .offset(x: 8, y: -6)
                     }
                 }
-                Text(title)
-                    .font(.starz(11, .medium))
-                    .foregroundStyle(selected ? Theme.accent : Theme.textSecondary)
+                ConsoleLabel(text: title, color: selected ? Theme.accent : Theme.textTertiary, size: 9)
             }
             .frame(maxWidth: .infinity)
             .contentShape(Rectangle())

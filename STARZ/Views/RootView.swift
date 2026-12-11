@@ -5,6 +5,7 @@ struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var tabs: TabManager
     @EnvironmentObject private var router: Router
+    @EnvironmentObject private var store: AppStore
 
     var body: some View {
         ZStack {
@@ -15,7 +16,15 @@ struct RootView: View {
                 PhoneRootView()
             }
             ToastOverlay(bottomPadding: hSize == .regular ? 28 : 74)
+            if let workspace = tabs.openAllRequest {
+                OpenAllConfirmPanel(workspace: workspace)
+            } else if let download = tabs.pendingDownload {
+                DownloadConfirmPanel(download: download)
+            }
         }
+        .id(store.settings.appearanceKey) // redraw everything in the new theme, font or size
+        .animation(.easeOut(duration: 0.18), value: tabs.openAllRequest?.id)
+        .animation(.easeOut(duration: 0.18), value: tabs.pendingDownload?.id)
         .preferredColorScheme(.dark)
         .tint(Theme.accent)
         .sheet(item: $router.sheet) { route in
@@ -36,6 +45,8 @@ struct RootView: View {
 struct SheetHost: View {
     let route: SheetRoute
     @EnvironmentObject private var router: Router
+    /// Observed so the sheet picks up appearance changes made inside it.
+    @EnvironmentObject private var store: AppStore
 
     var body: some View {
         Group {

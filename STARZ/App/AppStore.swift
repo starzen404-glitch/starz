@@ -16,7 +16,14 @@ final class AppStore: ObservableObject {
         didSet { Storage.save(history, StorageFile.history) }
     }
     @Published var settings: AppSettings {
-        didSet { if settings != oldValue { Storage.save(settings, StorageFile.settings) } }
+        didSet {
+            guard settings != oldValue else { return }
+            Storage.save(settings, StorageFile.settings)
+            if settings.appearanceKey != oldValue.appearanceKey {
+                Theme.apply(settings)
+                Appearance.configure()
+            }
+        }
     }
     @Published var sitePermissions: [SitePermission] {
         didSet { Storage.save(sitePermissions, StorageFile.permissions) }
@@ -29,7 +36,9 @@ final class AppStore: ObservableObject {
         workspaces = loadedWorkspaces.isEmpty ? Workspace.defaults : loadedWorkspaces
         bookmarks = Storage.load([Bookmark].self, StorageFile.bookmarks) ?? []
         history = Storage.load([HistoryEntry].self, StorageFile.history) ?? []
-        settings = Storage.load(AppSettings.self, StorageFile.settings) ?? AppSettings()
+        let loadedSettings = Storage.load(AppSettings.self, StorageFile.settings) ?? AppSettings()
+        settings = loadedSettings
+        Theme.apply(loadedSettings)
         sitePermissions = Storage.load([SitePermission].self, StorageFile.permissions) ?? []
         if loadedWorkspaces.isEmpty {
             Storage.save(workspaces, StorageFile.workspaces)
@@ -56,7 +65,7 @@ final class AppStore: ObservableObject {
     @discardableResult
     func addWorkspace(name: String, icon: String = "square.stack.3d.up") -> UUID {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        let ws = Workspace(name: trimmed.isEmpty ? "New Workspace" : trimmed, icon: icon)
+        let ws = Workspace(name: trimmed.isEmpty ? "New Collection" : trimmed, icon: icon)
         workspaces.append(ws)
         return ws.id
     }
@@ -310,7 +319,7 @@ final class AppStore: ObservableObject {
             throw STARZError(message: "This file isn't a STARZ backup.")
         }
         guard !backup.workspaces.isEmpty else {
-            throw STARZError(message: "The backup doesn't contain any workspaces.")
+            throw STARZError(message: "The backup doesn't contain any collections.")
         }
         workspaces = backup.workspaces
         bookmarks = backup.bookmarks

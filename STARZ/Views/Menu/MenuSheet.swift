@@ -23,8 +23,8 @@ private struct MenuContent: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 18) {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 4), spacing: 10) {
+            VStack(spacing: 16) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
                     MenuTile(icon: "plus.square.on.square", title: "New Tab") {
                         close { _ = tabs.newTab() }
                     }
@@ -35,7 +35,7 @@ private struct MenuContent: View {
                     MenuTile(icon: "clock", title: "History") { route(.history) }
                     MenuTile(icon: "arrow.down.circle", title: "Downloads",
                              badge: downloads.activeCount) { route(.downloads) }
-                    MenuTile(icon: "square.stack.3d.up", title: "Workspaces") { route(.workspaces) }
+                    MenuTile(icon: "square.stack.3d.up", title: "Collections") { route(.workspaces) }
                     MenuTile(icon: "square.and.arrow.up", title: "Share", enabled: hasPage) {
                         guard let url = tab.url else { return }
                         close { Presenter.share([url]) }
@@ -96,27 +96,28 @@ private struct MenuContent: View {
                             dismiss()
                         }
                     }
-                    .starzCard(radius: 18, fill: Theme.surfaceRaised)
+                    .starzCard(radius: 12, fill: Theme.surfaceRaised)
                 }
 
                 HStack(spacing: 8) {
                     Image(systemName: "lock.shield")
-                        .foregroundStyle(Theme.accent)
-                    Text("No tracking. No telemetry. Your data stays on this device.")
-                        .font(.starz(12, .medium))
+                        .font(.system(size: 12, weight: .regular))
+                        .foregroundStyle(Theme.textTertiary)
+                    Text("No tracking or telemetry. Your data stays on this device")
+                        .font(.starz(11, .regular))
                         .foregroundStyle(Theme.textTertiary)
                 }
                 .padding(.top, 2)
             }
             .padding(.horizontal, 16)
-            .padding(.top, 22)
+            .padding(.top, 20)
             .padding(.bottom, 20)
         }
         .background(Theme.surface.ignoresSafeArea())
     }
 
     private var divider: some View {
-        Rectangle().fill(Theme.stroke).frame(height: 1).padding(.leading, 54)
+        Rectangle().fill(Theme.stroke).frame(height: 1).padding(.leading, 44)
     }
 
     private func route(_ destination: SheetRoute) {
@@ -149,25 +150,26 @@ private struct MenuTile: View {
 
     var body: some View {
         Button(action: action) {
-            VStack(spacing: 8) {
+            VStack(spacing: 6) {
                 ZStack(alignment: .topTrailing) {
                     Image(systemName: icon)
-                        .font(.system(size: 21, weight: .regular))
+                        .font(.system(size: 17, weight: .light))
                         .foregroundStyle(enabled ? iconColor : Theme.textTertiary)
-                        .frame(width: 34, height: 28)
+                        .frame(width: 32, height: 24)
                     if badge > 0 {
-                        CountBadge(count: badge).scaleEffect(0.75).offset(x: 10, y: -8)
+                        CountBadge(count: badge).offset(x: 8, y: -6)
                     }
                 }
-                Text(title)
-                    .font(.starz(11, .medium))
+                Text(title.uppercased())
+                    .font(.starz(9, .semibold))
+                    .tracking(0.8)
                     .foregroundStyle(enabled ? Theme.textSecondary : Theme.textTertiary)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .minimumScaleFactor(0.7)
             }
             .frame(maxWidth: .infinity)
-            .frame(height: 76)
-            .starzCard(radius: 16, fill: Theme.surfaceRaised)
+            .frame(height: 60 * Theme.density)
+            .starzCard(radius: 10, fill: Theme.surfaceRaised)
         }
         .buttonStyle(PressableButtonStyle())
         .disabled(!enabled)
@@ -182,13 +184,13 @@ private struct MenuRow: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 14) {
+            HStack(spacing: 12) {
                 Image(systemName: icon)
-                    .font(.system(size: 17, weight: .regular))
-                    .foregroundStyle(Theme.accent)
-                    .frame(width: 26)
+                    .font(.system(size: 14, weight: .regular))
+                    .foregroundStyle(Theme.textSecondary)
+                    .frame(width: 20)
                 Text(title)
-                    .font(.starz(15, .medium))
+                    .font(.starz(14, .medium))
                     .foregroundStyle(Theme.textPrimary)
                 Spacer()
                 if let value {
@@ -197,8 +199,8 @@ private struct MenuRow: View {
                         .foregroundStyle(Theme.textSecondary)
                 }
             }
-            .padding(.horizontal, 16)
-            .frame(height: 50)
+            .padding(.horizontal, 12)
+            .frame(height: 44 * Theme.density)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -211,18 +213,18 @@ private struct MenuToggleRow: View {
     @Binding var isOn: Bool
 
     var body: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 12) {
             Image(systemName: icon)
-                .font(.system(size: 17, weight: .regular))
-                .foregroundStyle(Theme.accent)
-                .frame(width: 26)
+                .font(.system(size: 14, weight: .regular))
+                .foregroundStyle(Theme.textSecondary)
+                .frame(width: 20)
             Toggle(title, isOn: $isOn)
-                .font(.starz(15, .medium))
+                .font(.starz(14, .medium))
                 .foregroundStyle(Theme.textPrimary)
                 .tint(Theme.accent)
         }
-        .padding(.horizontal, 16)
-        .frame(height: 50)
+        .padding(.horizontal, 12)
+        .frame(height: 44 * Theme.density)
     }
 }
 
@@ -245,20 +247,18 @@ private struct MediaList: View {
             Group {
                 if tab.detectedMedia.isEmpty {
                     EmptyStateView(icon: "film.stack",
-                                   title: "No Media Found",
+                                   title: "No media found",
                                    message: "STARZ lists videos, audio and files on this page that can be saved. Protected streams can't be downloaded.")
                         .frame(maxHeight: .infinity)
                 } else {
                     List {
                         Section {
                             ForEach(tab.detectedMedia) { media in
-                                HStack(spacing: 14) {
+                                HStack(spacing: 12) {
                                     Image(systemName: media.fileKind.icon)
-                                        .font(.system(size: 17))
-                                        .foregroundStyle(Theme.accent)
-                                        .frame(width: 40, height: 40)
-                                        .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                            .fill(Theme.accent.opacity(0.14)))
+                                        .font(.system(size: 14, weight: .light))
+                                        .foregroundStyle(Theme.textSecondary)
+                                        .frame(width: 20)
                                     VStack(alignment: .leading, spacing: 3) {
                                         Text(media.displayName)
                                             .font(.starz(15, .semibold))
@@ -272,13 +272,15 @@ private struct MediaList: View {
                                     }
                                     Spacer()
                                     Button {
+                                        // The confirmation panel shows over the browser, so close this sheet first.
+                                        dismiss()
                                         tabs.startDownload(url: media.url, suggestedFilename: nil, from: tab, title: media.title)
                                     } label: {
                                         Image(systemName: "arrow.down")
-                                            .font(.system(size: 14, weight: .bold))
+                                            .font(.system(size: 12, weight: .regular))
                                             .foregroundStyle(Theme.onAccent)
-                                            .frame(width: 34, height: 34)
-                                            .background(Circle().fill(Theme.accentGradient))
+                                            .frame(width: 32 * Theme.density, height: 32 * Theme.density)
+                                            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.accent))
                                     }
                                     .buttonStyle(PressableButtonStyle())
                                 }

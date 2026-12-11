@@ -9,8 +9,8 @@ struct STARZApp: App {
     @StateObject private var router = Router()
 
     init() {
-        Appearance.configure()
         let store = AppStore()
+        Appearance.configure()
         let downloads = DownloadManager()
         let tabs = TabManager(store: store, downloads: downloads)
         _store = StateObject(wrappedValue: store)

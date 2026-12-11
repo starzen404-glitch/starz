@@ -11,20 +11,29 @@ struct SettingsView: View {
         NavigationStack {
             List {
                 Section {
-                    HStack(spacing: 14) {
-                        BrandMark(style: .inline, subtitle: "Version \(AppInfo.version)")
-                        Spacer()
-                        Image(systemName: "lock.shield.fill")
-                            .font(.system(size: 22))
-                            .foregroundStyle(Theme.accent)
+                    BrandMark(style: .inline, subtitle: "Version \(AppInfo.version)")
+                        .padding(.vertical, 4)
+                }
+                .listRowBackground(Theme.surface)
+
+                Section("General") {
+                    Toggle(isOn: Binding(get: { store.settings.blockingLevel != .off },
+                                         set: { store.settings.blockingLevel = $0 ? .balanced : .off })) {
+                        SettingsRowLabel(icon: "shield.lefthalf.filled", title: "Ad Blocker")
                     }
-                    .padding(.vertical, 6)
+                    Toggle(isOn: $store.settings.blockAppRedirects) {
+                        SettingsRowLabel(icon: "arrow.up.forward.app", title: "Block App Redirects")
+                    }
+                    NavigationLink { AppearanceSettingsView() } label: {
+                        SettingsRowLabel(icon: "paintpalette", title: "Theme",
+                                         value: store.settings.theme.title)
+                    }
                 }
                 .listRowBackground(Theme.surface)
 
                 Section("Websites") {
                     NavigationLink { WorkspacesSettingsView() } label: {
-                        SettingsRowLabel(icon: "square.stack.3d.up", title: "Workspaces & Open All",
+                        SettingsRowLabel(icon: "square.stack.3d.up", title: "Collections & Open All",
                                          value: "\(store.workspaces.count)")
                     }
                 }
@@ -113,6 +122,147 @@ enum AppInfo {
     static var bundleID: String { Bundle.main.bundleIdentifier ?? "com.starz.browser" }
 }
 
+// MARK: - Appearance
+
+struct AppearanceSettingsView: View {
+    @EnvironmentObject private var store: AppStore
+
+    var body: some View {
+        List {
+            Section("Theme") {
+                ForEach(ThemeName.allCases) { theme in
+                    let palette = Palette.named(theme)
+                    Button {
+                        store.settings.theme = theme
+                        store.settings.accentHex = nil
+                    } label: {
+                        HStack(spacing: 12) {
+                            HStack(spacing: 0) {
+                                Color(hex: palette.background)
+                                Color(hex: palette.surface)
+                                Color(hex: palette.accent)
+                            }
+                            .frame(width: 42, height: 18)
+                            .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(Theme.stroke))
+                            Text(theme.title.uppercased())
+                                .font(.starz(13, .semibold))
+                                .tracking(1)
+                                .foregroundStyle(Theme.textPrimary)
+                            if theme == .arctic {
+                                Text("Default").font(.starz(12, .regular)).foregroundStyle(Theme.textTertiary)
+                            }
+                            Spacer()
+                            if store.settings.theme == theme {
+                                Image(systemName: "checkmark")
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundStyle(Theme.accent)
+                            }
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .listRowBackground(Theme.surface)
+
+            Section {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 8), spacing: 8) {
+                    ForEach(Palette.accents, id: \.self) { hex in
+                        let selected = Theme.palette.accent == hex
+                        Button {
+                            store.settings.accentHex = Int(hex) == Int(Palette.named(store.settings.theme).accent) ? nil : Int(hex)
+                        } label: {
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .fill(Color(hex: hex))
+                                .frame(height: 28)
+                                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .strokeBorder(selected ? Theme.textPrimary : Color.clear, lineWidth: 1.5)
+                                    .padding(-3))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(String(format: "Accent #%06X", hex))
+                        .accessibilityAddTraits(selected ? .isSelected : [])
+                    }
+                }
+                .padding(.vertical, 8)
+            } header: {
+                Text("Accent")
+            } footer: {
+                Text("Choosing a theme resets the accent to the theme's own.")
+            }
+            .listRowBackground(Theme.surface)
+
+            Section("Font") {
+                ForEach(FontStyle.allCases) { style in
+                    Button { store.settings.fontStyle = style } label: {
+                        HStack(spacing: 12) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(style.title)
+                                    .font(preview(style))
+                                    .foregroundStyle(Theme.textPrimary)
+                                Text(style.detail)
+                                    .font(.starz(12, .regular))
+                                    .foregroundStyle(Theme.textTertiary)
+                            }
+                            Spacer()
+                            if store.settings.fontStyle == style {
+                                Image(systemName: "checkmark")
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundStyle(Theme.accent)
+                            }
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .listRowBackground(Theme.surface)
+
+            Section {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text("Font size").font(.starz(14, .medium))
+                        Spacer()
+                        Text("\(Int((store.settings.fontScale * 100).rounded()))%")
+                            .font(.starzMono(12))
+                            .foregroundStyle(Theme.textSecondary)
+                    }
+                    Slider(value: $store.settings.fontScale, in: 0.85...1.3, step: 0.05)
+                        .tint(Theme.accent)
+                }
+                .padding(.vertical, 4)
+                Picker(selection: $store.settings.controlDensity) {
+                    ForEach(ControlDensity.allCases) { Text($0.title).tag($0) }
+                } label: {
+                    Text("Controls").font(.starz(14, .medium))
+                }
+                .pickerStyle(.segmented)
+                .padding(.vertical, 4)
+            } header: {
+                Text("Size")
+            } footer: {
+                Text("Controls sets the size of toolbar buttons, the address bar and list rows.")
+            }
+            .listRowBackground(Theme.surface)
+        }
+        .starzList()
+        .navigationTitle("Theme")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// Each font option is shown in its own face, at the normal size.
+    private func preview(_ style: FontStyle) -> Font {
+        switch style {
+        case .system: return .system(size: 15, weight: .medium)
+        case .sfMono: return .system(size: 14, weight: .medium, design: .monospaced)
+        case .orbitron, .futuristic: return .custom("Orbitron-Medium", fixedSize: 13)
+        case .rajdhani: return .custom("Rajdhani-SemiBold", fixedSize: 16)
+        case .shareTechMono: return .custom("ShareTechMono-Regular", fixedSize: 15)
+        }
+    }
+}
+
 // MARK: - Search engine
 
 struct SearchEngineSettingsView: View {
@@ -169,7 +319,7 @@ struct PrivacySettingsView: View {
                     Label("Private by design", systemImage: "lock.shield.fill")
                         .font(.starz(16, .semibold))
                         .foregroundStyle(Theme.accent)
-                    Text("STARZ has no accounts, no cloud sync, no analytics and no telemetry. Your history, bookmarks, workspaces, settings and downloads are stored only on this device.")
+                    Text("STARZ has no accounts, no cloud sync, no analytics and no telemetry. Your history, bookmarks, collections, settings and downloads are stored only on this device.")
                         .font(.starz(14, .regular))
                         .foregroundStyle(Theme.textSecondary)
                 }
@@ -594,7 +744,7 @@ struct ClearDataView: View {
                 Toggle("Download List", isOn: $clearDownloadList)
                 Toggle("Close All Tabs", isOn: $closeTabs)
             } footer: {
-                Text("Clearing cookies signs you out of websites. Downloaded files stay in the Files app; bookmarks and workspaces are kept.")
+                Text("Clearing cookies signs you out of websites. Downloaded files stay in the Files app; bookmarks and collections are kept.")
             }
             .listRowBackground(Theme.surface)
 
@@ -712,7 +862,7 @@ struct BackupSettingsView: View {
             } header: {
                 Text("Export")
             } footer: {
-                Text("Saves your workspaces, websites, bookmarks, settings and permissions to a file you choose. Keep a copy before reinstalling STARZ.")
+                Text("Saves your collections, websites, bookmarks, settings and permissions to a file you choose. Keep a copy before reinstalling STARZ.")
             }
             .listRowBackground(Theme.surface)
 
@@ -723,7 +873,7 @@ struct BackupSettingsView: View {
             } header: {
                 Text("Restore")
             } footer: {
-                Text("Replaces your current workspaces, bookmarks and settings with the ones in the backup.")
+                Text("Replaces your current collections, bookmarks and settings with the ones in the backup.")
             }
             .listRowBackground(Theme.surface)
         }

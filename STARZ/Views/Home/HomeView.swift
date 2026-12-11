@@ -12,11 +12,12 @@ struct HomeView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: wide ? 30 : 22) {
+            VStack(alignment: .leading, spacing: 24) {
                 HomeHeader(tab: tab, wide: wide)
                 HomeSearchField(tab: tab, wide: wide)
+                CollectionsSection()
+                OpenAllButton()
                 QuickAccessSection(tab: tab, wide: wide)
-                OpenAllRow(wide: wide)
                 if store.settings.showRecentlyVisited && !tab.isPrivate {
                     RecentlyVisitedSection(tab: tab, wide: wide)
                 }
@@ -24,28 +25,14 @@ struct HomeView: View {
                     PrivateNotice()
                 }
             }
-            .frame(maxWidth: wide ? 780 : .infinity)
-            .padding(.horizontal, wide ? 40 : 18)
-            .padding(.top, wide ? 28 : 8)
-            .padding(.bottom, 36)
+            .frame(maxWidth: wide ? 720 : .infinity)
+            .padding(.horizontal, wide ? 32 : 16)
+            .padding(.top, wide ? 24 : 8)
+            .padding(.bottom, 32)
             .frame(maxWidth: .infinity)
         }
         .scrollDismissesKeyboard(.interactively)
-        .background {
-            ZStack(alignment: .top) {
-                Theme.background
-                if wide {
-                    WaveLines()
-                        .frame(height: 300)
-                        .padding(.top, 20)
-                } else {
-                    RadialGradient(colors: [Theme.accent.opacity(0.10), .clear],
-                                   center: .top, startRadius: 10, endRadius: 320)
-                        .frame(height: 360)
-                }
-            }
-            .ignoresSafeArea()
-        }
+        .background(Theme.background.ignoresSafeArea())
     }
 }
 
@@ -57,48 +44,42 @@ private struct HomeHeader: View {
     @EnvironmentObject private var router: Router
 
     var body: some View {
-        ZStack(alignment: .top) {
-            BrandMark(style: .stacked,
-                      subtitle: tab.isPrivate ? "Private Tab" : "Private Browser",
-                      scale: wide ? 1.15 : 1)
-                .padding(.top, wide ? 22 : 18)
-
-            HStack(alignment: .top) {
-                if tab.url != nil || tab.pendingURL != nil {
-                    Button {
-                        withAnimation(.easeInOut(duration: 0.25)) { tab.returnToPage() }
-                    } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: "chevron.backward")
-                                .font(.system(size: 12, weight: .bold))
-                            Text(URLHelpers.displayHost(tab.currentOrPendingURL))
-                                .font(.starz(13, .semibold))
-                                .lineLimit(1)
-                        }
-                        .foregroundStyle(Theme.textPrimary)
-                        .padding(.horizontal, 12)
-                        .frame(height: 34)
-                        .frame(maxWidth: 150)
-                        .background(Capsule().fill(Theme.surface))
-                        .overlay(Capsule().strokeBorder(Theme.stroke))
+        HStack(spacing: 8) {
+            StarLogo(size: 16)
+            Text("STARZ")
+                .font(.starz(15, .semibold))
+                .tracking(3)
+                .foregroundStyle(Theme.textPrimary)
+            if tab.isPrivate {
+                ConsoleLabel(text: "Private", color: Theme.privateTint, size: 10)
+            }
+            Spacer()
+            if tab.url != nil || tab.pendingURL != nil {
+                Button {
+                    withAnimation(.easeOut(duration: 0.2)) { tab.returnToPage() }
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "chevron.backward")
+                            .font(.system(size: 11, weight: .semibold))
+                        Text(URLHelpers.displayHost(tab.currentOrPendingURL))
+                            .font(.starz(12, .medium))
+                            .lineLimit(1)
                     }
-                    .buttonStyle(PressableButtonStyle())
+                    .foregroundStyle(Theme.textSecondary)
+                    .padding(.horizontal, 10)
+                    .frame(height: 32 * Theme.density)
+                    .frame(maxWidth: 160)
+                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Theme.stroke))
                 }
-                Spacer()
-                if !wide {
-                    Button { router.present(.settings) } label: {
-                        Image(systemName: "gearshape")
-                            .font(.system(size: 18, weight: .regular))
-                            .foregroundStyle(Theme.textPrimary)
-                            .frame(width: 42, height: 42)
-                            .background(Circle().fill(Theme.surface))
-                            .overlay(Circle().strokeBorder(Theme.stroke))
-                    }
-                    .buttonStyle(PressableButtonStyle())
+                .buttonStyle(PressableButtonStyle())
+            }
+            if !wide {
+                ToolbarIconButton(systemName: "gearshape", size: 36, iconSize: 17,
+                                  iconColor: Theme.textSecondary) { router.present(.settings) }
                     .accessibilityLabel("Settings")
-                }
             }
         }
+        .frame(minHeight: 40)
     }
 }
 
@@ -111,14 +92,14 @@ private struct HomeSearchField: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 10) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: wide ? 19 : 17, weight: .medium))
+                .font(.system(size: 15, weight: .regular))
                 .foregroundStyle(Theme.textSecondary)
             TextField("", text: $query,
                       prompt: Text(wide ? "Search the web or enter a URL" : "Search or enter a URL")
                         .foregroundColor(Theme.textTertiary))
-                .font(.starz(wide ? 17 : 16, .medium))
+                .font(.starz(15, .regular))
                 .foregroundStyle(Theme.textPrimary)
                 .focused($focused)
                 .textInputAutocapitalization(.never)
@@ -134,20 +115,19 @@ private struct HomeSearchField: View {
             } else {
                 Button(action: pasteAndGo) {
                     Image(systemName: "doc.on.clipboard")
-                        .font(.system(size: 17, weight: .regular))
+                        .font(.system(size: 15, weight: .regular))
                         .foregroundStyle(Theme.textSecondary)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Paste and Go")
             }
         }
-        .padding(.horizontal, 18)
-        .frame(height: wide ? 56 : 52)
-        .background(Capsule().fill(Theme.surface))
-        .overlay(Capsule().strokeBorder(focused ? Theme.accent.opacity(0.65) : Theme.strokeStrong, lineWidth: 1))
-        .shadow(color: .black.opacity(0.25), radius: 12, y: 4)
-        .padding(.horizontal, wide ? 30 : 0)
-        .animation(.easeOut(duration: 0.2), value: focused)
+        .padding(.horizontal, 12)
+        .frame(height: 44 * Theme.density)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.surface))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
+            .strokeBorder(focused ? Theme.accent.opacity(0.6) : Theme.strokeStrong, lineWidth: 1))
+        .animation(.easeOut(duration: 0.15), value: focused)
     }
 
     private func go() {
@@ -178,23 +158,24 @@ private struct QuickAccessSection: View {
 
     private var workspace: Workspace { store.activeWorkspace }
     private var columns: [GridItem] {
-        Array(repeating: GridItem(.flexible(), spacing: 12), count: wide ? 6 : 4)
+        Array(repeating: GridItem(.flexible(), spacing: 8), count: wide ? 6 : 4)
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            SectionTitle(title: "Quick Access",
-                         actionTitle: editing ? "Done" : "Edit") {
-                withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { editing.toggle() }
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                SectionTitle(title: workspace.name, actionTitle: editing ? "Done" : "Edit") {
+                    withAnimation(.easeOut(duration: 0.2)) { editing.toggle() }
+                }
             }
             if editing {
-                Text("Tap a website to edit it. Drag to reorder. The pink check marks the websites Open All will open.")
-                    .font(.starz(13, .regular))
+                Text("Tap a website to edit it. Drag to reorder. The check marks the websites Open All opens.")
+                    .font(.starz(12, .regular))
                     .foregroundStyle(Theme.textSecondary)
                     .transition(.opacity)
             }
 
-            LazyVGrid(columns: columns, spacing: 12) {
+            LazyVGrid(columns: columns, spacing: 8) {
                 ForEach(workspace.shortcuts) { shortcut in
                     ShortcutTile(shortcut: shortcut, editing: editing, compact: !wide)
                         .onTapGesture { tap(shortcut) }
@@ -211,12 +192,12 @@ private struct QuickAccessSection: View {
                         .overlay(alignment: .topLeading) {
                             if editing {
                                 Button {
-                                    withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                                    withAnimation(.easeOut(duration: 0.2)) {
                                         store.deleteShortcut(shortcut.id, in: workspace.id)
                                     }
                                 } label: {
                                     Image(systemName: "minus.circle.fill")
-                                        .font(.system(size: 20))
+                                        .font(.system(size: 17))
                                         .symbolRenderingMode(.palette)
                                         .foregroundStyle(Theme.textPrimary, Theme.surfaceHighlight)
                                 }
@@ -233,7 +214,7 @@ private struct QuickAccessSection: View {
                                     Haptics.light()
                                 } label: {
                                     Image(systemName: shortcut.includeInOpenAll ? "checkmark.circle.fill" : "circle")
-                                        .font(.system(size: 19))
+                                        .font(.system(size: 16))
                                         .foregroundStyle(shortcut.includeInOpenAll ? Theme.accent : Theme.textTertiary)
                                         .background(Circle().fill(Theme.background).padding(2))
                                 }
@@ -247,7 +228,7 @@ private struct QuickAccessSection: View {
                     router.present(.shortcutEditor(workspaceID: workspace.id, shortcutID: nil))
                 }
             }
-            .animation(.spring(response: 0.35, dampingFraction: 0.8), value: workspace.shortcuts)
+            .animation(.easeOut(duration: 0.2), value: workspace.shortcuts)
         }
         .onChange(of: store.settings.activeWorkspaceID) { _, _ in editing = false }
     }
@@ -293,23 +274,23 @@ struct ShortcutTile: View {
     var compact: Bool = true
 
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 6) {
             Image(systemName: shortcut.icon)
-                .font(.system(size: compact ? 22 : 24, weight: .regular))
+                .font(.system(size: 18, weight: .light))
                 .foregroundStyle(Theme.textPrimary)
-                .frame(height: 28)
+                .frame(height: 22)
             Text(shortcut.title)
-                .font(.starz(12, .medium))
-                .foregroundStyle(Theme.textPrimary.opacity(0.9))
+                .font(.starz(11, .medium))
+                .foregroundStyle(Theme.textSecondary)
                 .lineLimit(1)
-                .minimumScaleFactor(0.85)
+                .minimumScaleFactor(0.8)
         }
-        .padding(.horizontal, 6)
+        .padding(.horizontal, 4)
         .frame(maxWidth: .infinity)
-        .frame(height: compact ? 80 : 86)
-        .starzCard(radius: 16, fill: Theme.surface)
-        .opacity(editing && !shortcut.includeInOpenAll ? 0.55 : 1)
-        .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .frame(height: (compact ? 64 : 72) * Theme.density)
+        .starzCard(radius: 10, fill: Theme.surface)
+        .opacity(editing && !shortcut.includeInOpenAll ? 0.5 : 1)
+        .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
     }
@@ -321,18 +302,19 @@ private struct AddShortcutTile: View {
 
     var body: some View {
         Button(action: action) {
-            VStack(spacing: 8) {
+            VStack(spacing: 6) {
                 Image(systemName: "plus")
-                    .font(.system(size: 22, weight: .light))
-                    .foregroundStyle(Theme.textPrimary)
-                    .frame(height: 28)
+                    .font(.system(size: 18, weight: .light))
+                    .foregroundStyle(Theme.textTertiary)
+                    .frame(height: 22)
                 Text("Add")
-                    .font(.starz(12, .medium))
-                    .foregroundStyle(Theme.textPrimary.opacity(0.9))
+                    .font(.starz(11, .medium))
+                    .foregroundStyle(Theme.textTertiary)
             }
             .frame(maxWidth: .infinity)
-            .frame(height: compact ? 80 : 86)
-            .starzCard(radius: 16, fill: Theme.surface.opacity(0.6))
+            .frame(height: (compact ? 64 : 72) * Theme.density)
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(Theme.strokeStrong, style: StrokeStyle(lineWidth: 1, dash: [3, 3])))
         }
         .buttonStyle(PressableButtonStyle())
     }
@@ -347,7 +329,7 @@ private struct ShortcutDropDelegate: DropDelegate {
 
     func dropEntered(info: DropInfo) {
         guard let dragging, dragging.id != target.id else { return }
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+        withAnimation(.easeOut(duration: 0.2)) {
             store.moveShortcut(dragging.id, onto: target.id, in: workspaceID)
         }
     }
@@ -362,102 +344,95 @@ private struct ShortcutDropDelegate: DropDelegate {
     }
 }
 
-// MARK: - Open All + workspace picker
+// MARK: - Collections and Open All
 
-private struct OpenAllRow: View {
-    var wide: Bool
+/// Every collection with its website count; tapping one makes it the active collection.
+private struct CollectionsSection: View {
     @EnvironmentObject private var store: AppStore
-    @EnvironmentObject private var tabs: TabManager
+    @EnvironmentObject private var router: Router
 
     var body: some View {
-        let layout = wide ? AnyLayout(HStackLayout(spacing: 14)) : AnyLayout(VStackLayout(spacing: 12))
-        layout {
-            OpenAllButton()
-            WorkspacePicker()
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                ConsoleLabel(text: "Collections")
+                BracketCount(count: store.workspaces.count, color: Theme.textTertiary, size: 11)
+                Spacer()
+                Button { router.present(.workspaces) } label: {
+                    ConsoleLabel(text: "Manage", color: Theme.accent)
+                }
+                .buttonStyle(.plain)
+            }
+            VStack(spacing: 0) {
+                ForEach(Array(store.workspaces.enumerated()), id: \.element.id) { index, ws in
+                    CollectionRow(workspace: ws, isActive: ws.id == store.activeWorkspace.id) {
+                        withAnimation(.easeOut(duration: 0.15)) { store.setActiveWorkspace(ws.id) }
+                        Haptics.light()
+                    }
+                    if index < store.workspaces.count - 1 {
+                        Rectangle().fill(Theme.stroke).frame(height: 1).padding(.leading, 40)
+                    }
+                }
+            }
+            .starzCard(radius: 12)
         }
     }
 }
 
+private struct CollectionRow: View {
+    let workspace: Workspace
+    let isActive: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: workspace.icon)
+                    .font(.system(size: 14, weight: .regular))
+                    .foregroundStyle(isActive ? Theme.accent : Theme.textSecondary)
+                    .frame(width: 18)
+                Text(workspace.name.uppercased())
+                    .font(.starz(13, isActive ? .semibold : .medium))
+                    .tracking(0.8)
+                    .foregroundStyle(isActive ? Theme.textPrimary : Theme.textSecondary)
+                    .lineLimit(1)
+                Spacer(minLength: 8)
+                BracketCount(count: workspace.shortcuts.count,
+                             color: isActive ? Theme.accent : Theme.textTertiary, size: 11)
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 40 * Theme.density)
+            .background(isActive ? Theme.surfaceHighlight : Color.clear)
+            .overlay(alignment: .leading) {
+                if isActive { Rectangle().fill(Theme.accent).frame(width: 2) }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isActive ? .isSelected : [])
+    }
+}
+
+/// Opens every selected website of the active collection, after a confirmation.
 struct OpenAllButton: View {
     @EnvironmentObject private var store: AppStore
     @EnvironmentObject private var tabs: TabManager
-    @State private var pulse = false
 
     var body: some View {
         let workspace = store.activeWorkspace
         let count = workspace.openAllCount
         Button {
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) { pulse.toggle() }
-            tabs.openAll(workspace)
+            tabs.requestOpenAll(workspace)
         } label: {
-            HStack(spacing: 12) {
+            HStack(spacing: 8) {
                 Image(systemName: "square.stack.3d.up")
-                    .font(.system(size: 18, weight: .semibold))
-                Text("Open All Websites")
-                Text("\(count)")
-                    .font(.system(size: 12, weight: .bold))
-                    .monospacedDigit()
-                    .padding(.horizontal, 7)
-                    .frame(minHeight: 20)
-                    .background(Capsule().fill(Theme.onAccent.opacity(0.14)))
-                Spacer(minLength: 0)
-                Image(systemName: "play.fill")
-                    .font(.system(size: 14, weight: .bold))
-                    .scaleEffect(pulse ? 1.25 : 1)
+                    .font(.system(size: 14, weight: .regular))
+                Text("Open All Websites (\(count))")
             }
-            .padding(.horizontal, 22)
         }
         .buttonStyle(PrimaryPillButtonStyle())
         .disabled(count == 0)
-        .opacity(count == 0 ? 0.55 : 1)
+        .opacity(count == 0 ? 0.5 : 1)
         .accessibilityHint("Opens every selected website in \(workspace.name) in its own tab")
-    }
-}
-
-struct WorkspacePicker: View {
-    @EnvironmentObject private var store: AppStore
-    @EnvironmentObject private var router: Router
-
-    var body: some View {
-        Menu {
-            ForEach(store.workspaces) { ws in
-                Button {
-                    withAnimation(.easeInOut(duration: 0.25)) { store.setActiveWorkspace(ws.id) }
-                    Haptics.light()
-                } label: {
-                    if ws.id == store.activeWorkspace.id {
-                        Label(ws.name, systemImage: "checkmark")
-                    } else {
-                        Label(ws.name, systemImage: ws.icon)
-                    }
-                }
-            }
-            Divider()
-            Button { router.present(.workspaces) } label: {
-                Label("Manage Workspaces", systemImage: "slider.horizontal.3")
-            }
-        } label: {
-            HStack(spacing: 12) {
-                Image(systemName: "square.stack.3d.up")
-                    .font(.system(size: 17, weight: .regular))
-                    .foregroundStyle(Theme.textSecondary)
-                (Text("Workspace: ").foregroundColor(Theme.textSecondary)
-                 + Text(store.activeWorkspace.name).foregroundColor(Theme.textPrimary).fontWeight(.semibold))
-                    .font(.starz(16, .medium))
-                    .lineLimit(1)
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Theme.textSecondary)
-            }
-            .padding(.horizontal, 22)
-            .frame(maxWidth: .infinity, minHeight: 52)
-            .background(Capsule().fill(Theme.surface))
-            .overlay(Capsule().strokeBorder(Theme.strokeStrong, lineWidth: 1))
-            .contentShape(Capsule())
-        }
-        .menuStyle(.button)
-        .buttonStyle(.plain)
     }
 }
 
@@ -472,8 +447,8 @@ private struct RecentlyVisitedSection: View {
     var body: some View {
         let recent = store.recentHistory(limit: wide ? 4 : 3)
         if !recent.isEmpty {
-            VStack(alignment: .leading, spacing: 12) {
-                SectionTitle(title: "Recently Visited", icon: "clock", actionTitle: "See All") {
+            VStack(alignment: .leading, spacing: 8) {
+                SectionTitle(title: "Recent", actionTitle: "History") {
                     router.present(.history)
                 }
                 VStack(spacing: 0) {
@@ -487,11 +462,11 @@ private struct RecentlyVisitedSection: View {
                         }
                         .buttonStyle(PressableButtonStyle())
                         if index < recent.count - 1 {
-                            Rectangle().fill(Theme.stroke).frame(height: 1).padding(.leading, 56)
+                            Rectangle().fill(Theme.stroke).frame(height: 1).padding(.leading, 40)
                         }
                     }
                 }
-                .starzCard(radius: 16)
+                .starzCard(radius: 12)
             }
         }
     }
@@ -503,14 +478,14 @@ private struct RecentRow: View {
 
     var body: some View {
         let url = URL(string: entry.url)
-        HStack(spacing: 14) {
+        HStack(spacing: 12) {
             Image(systemName: IconGuess.symbol(for: url))
-                .font(.system(size: 18, weight: .regular))
+                .font(.system(size: 14, weight: .regular))
                 .foregroundStyle(Theme.textSecondary)
-                .frame(width: 28)
+                .frame(width: 18)
             VStack(alignment: .leading, spacing: 2) {
                 Text(URLHelpers.displayHost(url))
-                    .font(.starz(15, .medium))
+                    .font(.starz(14, .medium))
                     .foregroundStyle(Theme.textPrimary)
                     .lineLimit(1)
                 if !entry.title.isEmpty {
@@ -522,29 +497,29 @@ private struct RecentRow: View {
             }
             Spacer(minLength: 8)
             Text(RelativeTime.string(from: entry.date))
-                .font(.starz(13, .regular))
-                .foregroundStyle(Theme.textSecondary)
+                .font(.starzMono(11))
+                .foregroundStyle(Theme.textTertiary)
             if showsChevron {
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.system(size: 11, weight: .regular))
                     .foregroundStyle(Theme.textTertiary)
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
         .contentShape(Rectangle())
     }
 }
 
 private struct PrivateNotice: View {
     var body: some View {
-        HStack(alignment: .top, spacing: 14) {
+        HStack(alignment: .top, spacing: 12) {
             Image(systemName: "eye.slash")
-                .font(.system(size: 20, weight: .medium))
+                .font(.system(size: 15, weight: .regular))
                 .foregroundStyle(Theme.privateTint)
             VStack(alignment: .leading, spacing: 4) {
-                Text("You're browsing privately")
-                    .font(.starz(15, .semibold))
+                Text("Browsing privately")
+                    .font(.starz(14, .semibold))
                     .foregroundStyle(Theme.textPrimary)
                 Text("Private tabs don't save history, and their cookies and site data are erased when you close the last private tab.")
                     .font(.starz(13, .regular))
@@ -553,6 +528,6 @@ private struct PrivateNotice: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .starzCard(radius: 16)
+        .starzCard(radius: 12)
     }
 }
